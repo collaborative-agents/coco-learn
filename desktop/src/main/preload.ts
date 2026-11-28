@@ -224,6 +224,8 @@ export type Channels =
   | 'model-chapter-run'
   | 'model-chapter-stop'
   | 'model-chapter-complete'
+  | 'mcp-connections'
+  | 'get-agent-context-usage'
   | 'get-agent-context'
   | 'answer-agent-question'
   | 'list-command-approvals'

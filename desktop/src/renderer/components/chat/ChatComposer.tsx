@@ -253,6 +253,7 @@ export default function ChatComposer({
           onKeyDown={onKeyDown}
         />
         <ChatComposerActions
+          sending={sending}
           onAttachFiles={attachFiles}
           attachmentDisabled={attachmentDisabled}
           modelPicker={modelPicker}

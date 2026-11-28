@@ -213,3 +213,9 @@ The runtime tests use local mock HTTP services and cover session restoration,
 concurrent runs, cancellation, extensions, permissions, and Agent 101 tool
 restrictions without contacting a live model provider. The study release
 workflow and its gateway configuration remain separate.
+
+### MCP connections
+
+Open **Settings → Connections** to add, enable, disable, remove, test, or sign in to MCP servers. Coco supports local stdio executables and remote Streamable HTTP servers. Use the form or the `mcpServers` JSON editor, then click **Save connections**.
+
+The context button shows the percentage of the model context window in use. Unknown models use a default window of 500,000 tokens; known catalog models use their reported capacity.

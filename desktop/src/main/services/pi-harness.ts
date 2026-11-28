@@ -3,6 +3,7 @@ import type CommandApprovalRules from './command-approval-rules';
 import fs from 'fs';
 import path from 'path';
 import { loadPiRuntime } from './pi-runtime-loader';
+import { mcpRevision } from './mcp-connections';
 import { app } from 'electron';
 import type { AgentContextSnapshot } from '../../shared/agent-context';
 import PiEventTranslator from './pi-events';
@@ -29,13 +30,14 @@ interface AgentContext {
   tools: unknown[];
 }
 interface Runtime {
+  getContextUsage(): { tokens: number | null; contextWindow: number } | undefined;
   getContextSnapshot(): AgentContextSnapshot | null;
   subscribe(listener: (event: unknown) => void): () => void;
   prompt(text: string, images: string[], context: AgentContext): Promise<void>;
   setHistoryLength(length: number): void;
   answerQuestion(toolCallId: string, response: unknown): void;
   abort(): Promise<void>;
-  dispose(): void;
+  dispose(): Promise<void> | void;
 }
 
 export default class PiHarness {
@@ -85,6 +87,10 @@ export default class PiHarness {
     workspaceApproval?: Promise<boolean>;
   };
 
+  getContextUsage() {
+    return this.runtime?.getContextUsage() ?? null;
+  }
+
   getContextSnapshot(sessionId: string) {
     if (!this.runtime || !this.key || JSON.parse(this.key)[0] !== sessionId)
       return null;
@@ -119,7 +125,7 @@ export default class PiHarness {
     this.workspaceGrant = undefined;
     this.workspaceDirectory = undefined;
     await this.abort();
-    this.runtime?.dispose();
+    await this.runtime?.dispose();
     this.runtime = undefined;
     this.key = '';
   }
@@ -238,9 +244,10 @@ export default class PiHarness {
         options.tutorUrl,
         options.training,
         options.curatedSkills,
+        mcpRevision(app.getPath('userData')),
       ]);
       if (!this.runtime || key !== this.key) {
-        this.runtime?.dispose();
+        await this.runtime?.dispose();
         this.runtime = undefined;
         const runtimePath = app.isPackaged
           ? path.join(app.getAppPath(), 'agent', 'pi-runtime.mjs')

@@ -131,14 +131,19 @@ def test_streaming_completion_collects_chunks_and_usage(monkeypatch) -> None:
 
     monkeypatch.setattr(litellm_api, "completion", fake_completion)
     chunks: list[str] = []
+    progress = []
 
     output, usage = get_litellm_completion(
         [{"role": "user", "content": "Say hello"}],
         model="test/model",
         stream=True,
         on_chunk=chunks.append,
+        on_stream_progress=lambda: progress.append(True),
+        stream_read_timeout=90,
     )
 
+    assert len(progress) == 2
+    assert captured["timeout"] == 90
     assert output.content[0].text == "Hello world"
     assert chunks == ["Hello ", "world"]
     assert usage["prompt_tokens"] == 7
@@ -229,3 +234,26 @@ def test_stream_preserves_provider_token_limit_without_sending_metadata_as_histo
     output, _ = get_litellm_completion([], model="test/model", stream=True)
     assert output.finish_reason == "length"
     assert "finish_reason" not in output.model_dump()
+
+
+def test_reasoning_and_tool_deltas_count_as_stream_progress(monkeypatch):
+    deltas = [
+        SimpleNamespace(reasoning_content="Planning"),
+        SimpleNamespace(tool_calls=[SimpleNamespace(
+            index=0, id="call-1", function=SimpleNamespace(name="read", arguments="{}")
+        )]),
+        SimpleNamespace(),
+    ]
+    monkeypatch.setattr(litellm_api, "completion", lambda **kwargs: iter(
+        SimpleNamespace(choices=[SimpleNamespace(delta=delta)], usage=None)
+        for delta in deltas
+    ))
+    progress, visible = [], []
+    output, _ = get_litellm_completion(
+        [{"role": "user", "content": "Read the file"}],
+        model="test/model", stream=True, on_chunk=visible.append,
+        on_stream_progress=lambda: progress.append(True),
+    )
+    assert len(progress) == 2
+    assert visible == []
+    assert output.tool_calls[0].function.name == "read"

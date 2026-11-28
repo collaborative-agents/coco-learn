@@ -99,6 +99,7 @@ import {
 import { NextDaySummaryScheduler } from './services/next-day-summary-scheduler';
 import type { TutorStreamEvent } from './services/tutor-stream';
 import AgentRuns from './services/agent-runs';
+import { registerMcpConnections } from './services/mcp-connections';
 import ChatStreamStore from './services/chat-stream-store';
 import type { SessionContextInput } from './services/pi-harness';
 import isChatOutOfView from './services/chat-visibility';
@@ -566,6 +567,7 @@ const interactions = new InteractionTracker((source) => {
 
 // Wrap a chat IPC handler so its turn is tracked as an interaction.
 const agentRuns = new AgentRuns(() => new PiHarness(workspacePermissions()));
+registerMcpConnections(() => agentRuns.busy, () => agentRuns.dispose());
 const proactive = createProactiveNotifications({
   ipc: ipcMain,
   gateway: () => gatewayClient,
@@ -1390,6 +1392,9 @@ ipcMain.handle('explain-tool-command', async (_event, payload: unknown) => {
   return { explanation: response.data.explanation.trim() };
 });
 
+ipcMain.handle('get-agent-context-usage', (_event, sessionId: string) =>
+  agentRuns.getContextUsage(sessionId),
+);
 ipcMain.handle('get-agent-context', (_event, sessionId: string) =>
   typeof sessionId === 'string'
     ? agentRuns.get(sessionId).getContextSnapshot(sessionId)

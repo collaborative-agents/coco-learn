@@ -3,6 +3,7 @@ import './Settings.css';
 
 const categories = [
   { id: 'general', label: 'General' },
+  { id: 'connections', label: 'Connections' },
   { id: 'memory', label: 'Memory' },
   { id: 'usage', label: 'Usage' },
   { id: 'health', label: 'Health' },
@@ -12,13 +13,14 @@ type Category = (typeof categories)[number]['id'];
 export default function SettingsPanel({
   sections,
 }: {
-  sections: Record<Exclude<Category, 'usage'>, ReactNode> & {
+  sections: Record<Exclude<Category, 'usage' | 'connections'>, ReactNode> & {
     usage?: ReactNode;
+    connections?: ReactNode;
   };
 }) {
   const [active, setActive] = useState<Category>('general');
   const visibleCategories = categories.filter(
-    ({ id }) => id !== 'usage' || sections.usage,
+    ({ id }) => (id !== 'usage' && id !== 'connections') || sections[id],
   );
   const selected = visibleCategories.some(({ id }) => id === active)
     ? active

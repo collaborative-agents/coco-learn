@@ -60,6 +60,8 @@ def get_litellm_completion(
     on_chunk: Callable[[str], None] | None = None,
     tools: list[dict[str, Any]] | None = None,
     tool_choice: str | dict[str, Any] | None = None,
+    stream_read_timeout: float | None = None,
+    on_stream_progress: Callable[[], None] | None = None,
 ) -> tuple[LiteLLMMessage, TokenUsage]:
     """
     Get completion from LiteLLM API.
@@ -126,6 +128,8 @@ def get_litellm_completion(
         # DeepSeek provider namespace and DEEPSEEK_API_KEY.
         kwargs["model"] = f"deepseek/{model.split('/', 1)[1]}"
 
+    if stream and stream_read_timeout is not None:
+        kwargs.update(timeout=stream_read_timeout, max_retries=0, num_retries=0)
     response = completion(**kwargs)
     if stream:
         finish_reason = None
@@ -142,6 +146,18 @@ def get_litellm_completion(
             finish_reason = getattr(choices[0], "finish_reason", None) or finish_reason
             delta = getattr(choices[0], "delta", None)
             content = getattr(delta, "content", None) if delta is not None else None
+            reasoning = next(
+                (
+                    getattr(delta, key, None)
+                    for key in ("reasoning_content", "reasoning", "thinking")
+                    if getattr(delta, key, None)
+                ),
+                None,
+            )
+            if on_stream_progress and (
+                content or reasoning or getattr(delta, "tool_calls", None)
+            ):
+                on_stream_progress()
             if content:
                 text_parts.append(content)
                 if on_chunk is not None:

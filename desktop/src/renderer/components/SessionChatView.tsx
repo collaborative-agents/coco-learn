@@ -59,6 +59,7 @@ import HealthSettings from './chat/HealthSettings';
 import PreferencesSettings from './chat/PreferencesSettings';
 import AccountSettings from './chat/AccountSettings';
 import SettingsPanel from './chat/SettingsPanel';
+import McpSettings from './chat/McpSettings';
 import TokenUsageSettings from './chat/TokenUsageSettings';
 import MemorySettings from './chat/MemorySettings';
 import SidePanel, { SidePanelContext, type SidePanelContent } from './chat/SidePanel';
@@ -1982,6 +1983,7 @@ function SessionChatContent() {
                       />
                     </>
                   ),
+                  connections: <McpSettings />,
                   memory: (
                     <MemorySettings
                       {...{

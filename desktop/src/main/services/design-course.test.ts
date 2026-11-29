@@ -13,7 +13,8 @@ it('requires enrollment per account and saves the film and description together'
   process.env.COCO_DESIGN_TRAINING_CODE = 'workshop';
   const handlers = new Map<string, (...args: any[]) => Promise<any>>();
   let user = 'teacher';
-  registerDesignCourse({ handle: (key, handler) => handlers.set(key, handler) } as Pick<IpcMain, 'handle'>, () => root, () => user);
+  let adminMode = false;
+  registerDesignCourse({ handle: (key, handler) => handlers.set(key, handler) } as Pick<IpcMain, 'handle'>, () => root, () => user, () => adminMode);
   const call = (name: string, ...args: unknown[]) => handlers.get('design-course-' + name)!(null, ...args);
   try {
     await expect(call('join', 'wrong')).rejects.toThrow('Code not recognized');
@@ -22,6 +23,8 @@ it('requires enrollment per account and saves the film and description together'
     delete process.env.COCO_DESIGN_TRAINING_CODE;
     await expect(call('join', 'EVERYDAY-7')).rejects.toThrow('Code not recognized');
     await call('join', ' design ');
+    await expect(call('finish', 2)).rejects.toThrow('Finish the earlier days');
+    adminMode = true;
     const answers = { q1: 3, q2: 4, q3: 5, q4: 1, q5: 2, q6: 'A', q7: 'B', q8: 'C' };
     expect(await call('finish', 2)).toEqual({ enrolled: true, completed: [], pending: [2] });
     await expect(call('reflect', 2, {})).rejects.toThrow('Please answer every reflection question');

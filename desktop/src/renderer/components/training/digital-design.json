@@ -74,30 +74,50 @@
     ]
   },
   {
-    "title": "Collect your everyday moments",
-    "handoff": "Keep your photos, clips, and chosen order for the edit. There’s no file to attach today.",
+    "title": "Plan your everyday moments",
+    "handoff": "No submission is required today. Have your clips ready and we’ll start editing tomorrow!",
     "action": "Continue to reflection",
     "pages": [
       {
-        "title": "Collect your everyday moments",
-        "goal": "Gather at least eight small moments you’d like someone else to notice.",
+        "title": "Gather clips for your video.",
+        "goal": "What’s something you cherish that someone else might walk right past? Today you’ll collect moments for your film under one minute and start shaping the story you want to tell.",
         "steps": [
           {
-            "title": "Look close to home",
-            "body": "Pick a part of your day you know well, such as making breakfast or walking home. Look through your phone for details that belong to it. A kettle starting to steam, a chipped cup, and a hand reaching across the table could all belong to the same story."
+            "title": "Find your moments",
+            "body": "Think about your morning routine, your journey to work, a favourite meal, or a small comfort at home. Look through your phone’s photo library, record something new, or find clips online that you can reuse. Keep the source of any borrowed clips for your credits."
           },
           {
-            "title": "Gather photos or short clips",
-            "body": "Record any moments you’re missing. If you use someone else’s work, check that you can reuse it and save the source for your credits."
+            "title": "Choose at least eight moments",
+            "body": "Pick details that help someone see what this part of your day means to you. If you’d like inspiration, revisit either film from Day 1.",
+            "links": [
+              {
+                "label": "EAT",
+                "url": "https://vimeo.com/27243869"
+              },
+              {
+                "label": "Seconds of Beauty",
+                "url": "https://vimeo.com/32071937"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "title": "Shape the story yourself.",
+        "goal": "Lay out your moments in the order you’d like someone to see them. What should catch their eye first? What feeling would you like them to leave with?",
+        "steps": [
+          {
+            "title": "Make your first sequence",
+            "body": "Write a list or arrange your photos and clips side by side. Choose the order yourself before showing it to Coco. A rough draft is enough **but it is important to do the first draft by yourself to avoid being homogeneous or influenced by AI**."
           },
           {
-            "title": "Try two orders",
-            "body": "Arrange the moments the way you want viewers to see them. Describe that order to Coco and ask for another. Keep the version that best tells your story.",
-            "prompt": "Here are my eight moments in order. Which one would you open with? Suggest a different ending and tell me how it changes the feeling."
+            "title": "Ask Coco for a second look",
+            "body": "After you have a first draft, it is now a great time to interact with AI to critique your idea, suggest alternative ways to combine your clips or explore different sequences. **Do not forget setting the workspace to the folder containing your clips or including the clips in the chat input.**",
+            "prompt": "Here are my moments in order. What stood out to you? If I moved one clip, how might that change the feeling?"
           },
           {
-            "title": "Choose the shape of your film",
-            "body": "Decide whether your film will be wide or upright, and whether your title will appear at the start or end."
+            "title": "Choose your format",
+            "body": "Will your video be upright (portrait) or wide (landscape)? Use that shape throughout. Decide whether you’d like an opening title, an ending message, or both."
           }
         ]
       }

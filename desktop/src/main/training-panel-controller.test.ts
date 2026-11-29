@@ -26,6 +26,7 @@ it('gates panel navigation and reads access again after an explicit refresh', as
     } as unknown as IpcMain,
     root: () => '/unused',
     user: () => 'alice',
+    canSkipPrerequisites: () => false,
     authenticated: () => authenticated,
     gateway: () => null,
     access: () => ({

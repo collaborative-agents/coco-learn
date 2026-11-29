@@ -348,7 +348,7 @@ export default function TrainingView({
             )}
           </div>
           {designActive ? <DesignWorkshop
-            state={workshop} update={setWorkshop} lessonVisible={visible && !questOpen}
+            state={workshop} update={setWorkshop} adminMode={adminMode} lessonVisible={visible && !questOpen}
             onOpenConnections={onOpenConnections}
             onOpenTool={() => openChapter(0)}
           /> : workshop.generalSelected && <>

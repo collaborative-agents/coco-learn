@@ -604,7 +604,11 @@ const { showNotification, showSessionInvite, clearAvatarInvite } = proactive;
 app.on('before-quit', () => proactive.dispose());
 
 registerSocialIpcHandlers(ipcMain, new SocialService(() => gatewayClient));
+const canSkipPrerequisites = () =>
+  !adminStudentMode &&
+  (currentStudyRole === 'admin' || currentStudyRole === 'super_admin');
 const { openTraining } = registerTrainingPanel({
+  canSkipPrerequisites,
   ipc: ipcMain,
   root: () => app.getPath('userData'),
   user: () => currentUserId,
@@ -1426,9 +1430,7 @@ const agent101 = createAgent101Controller({
   authenticated: () => isAuthenticated,
   allowed: () => tutoringAllowed,
   isChatSender: (event) => event.sender === chatWindow?.webContents,
-  canSkipPrerequisites: () =>
-    !adminStudentMode &&
-    (currentStudyRole === 'admin' || currentStudyRole === 'super_admin'),
+  canSkipPrerequisites,
   gateway: () => gatewayClient,
   models: readModelConfiguration,
   runs: agentRuns,

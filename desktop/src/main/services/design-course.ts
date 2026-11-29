@@ -1,6 +1,7 @@
 import { dialog, type IpcMain } from 'electron';
 import fs from 'fs/promises';
 import path from 'path';
+import { canOpenDesignDay } from '../../shared/design-course';
 import validReflection from './valid-reflection';
 import { createHash } from 'crypto';
 
@@ -16,6 +17,7 @@ export default function registerDesignCourse(
   ipc: Pick<IpcMain, 'handle'>,
   root: () => string,
   user: () => string | null,
+  canSkipPrerequisites: () => boolean,
 ) {
   function folder() {
     const id = user();
@@ -86,6 +88,8 @@ export default function registerDesignCourse(
         const state = await progress(dir);
         if (!state.enrolled || state.generalSelected)
           throw new Error('Open your design workshop first.');
+        if (!canOpenDesignDay(day, state.completed, canSkipPrerequisites()))
+          throw new Error('Finish the earlier days and their reflections first.');
         return await action(dir, day, input, state);
       } finally {
         saving.delete(key);

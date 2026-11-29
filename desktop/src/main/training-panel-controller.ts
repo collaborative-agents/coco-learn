@@ -9,6 +9,7 @@ interface TrainingPanelDependencies {
   root: () => string;
   user: () => string | null;
   authenticated: () => boolean;
+  canSkipPrerequisites: () => boolean;
   gateway: () => CocoGatewayClient | null;
   access: () => { tutoring_allowed: boolean; status: string; hosted_training_enabled?: boolean };
   refreshAccess: () => Promise<void>;
@@ -18,7 +19,7 @@ interface TrainingPanelDependencies {
 
 /** Navigation and IPC wiring for the study Training panel and assessments. */
 export default function registerTrainingPanel(deps: TrainingPanelDependencies) {
-  registerDesignCourse(deps.ipc, deps.root, deps.user);
+  registerDesignCourse(deps.ipc, deps.root, deps.user, deps.canSkipPrerequisites);
   registerStudyIpc(deps.ipc, deps.gateway);
   registerPreAssessmentIpc(
     deps.ipc,

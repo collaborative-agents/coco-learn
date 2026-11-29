@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, useState } from 'react';
+import { canOpenDesignDay } from '../../../shared/design-course';
 import type { DailyReflection } from '../../../shared/study';
 import TrainingProgress from './TrainingProgress';
 import TrainingDialog from './TrainingDialog';
@@ -23,10 +24,12 @@ type LessonPage = {
   }[];
 };
 
-function renderStepText(text: string) {
-  return text.split(/(`[^`\n]+`)/g).map((part, index) =>
-    index % 2 ? <code key={index}>{part.slice(1, -1)}</code> : part,
-  );
+function renderLessonText(text: string) {
+  return text.split(/(`[^`\n]+`|\*\*[^*\n]+\*\*)/g).map((part, index) => {
+    if (index % 2 === 0) return part;
+    if (part.startsWith('`')) return <code key={index}>{part.slice(1, -1)}</code>;
+    return <strong key={index}>{part.slice(2, -2)}</strong>;
+  });
 }
 
 export type WorkshopState = {
@@ -40,10 +43,12 @@ export default function DesignWorkshop({
   state,
   update,
   lessonVisible,
+  adminMode,
   onOpenConnections,
   onOpenTool,
 }: {
   lessonVisible: boolean;
+  adminMode: boolean;
   onOpenConnections?: () => void;
   onOpenTool: () => void;
   state: WorkshopState;
@@ -98,7 +103,7 @@ export default function DesignWorkshop({
           label: String(i + 1),
           accessibleLabel: `Day ${i + 1} — ${item.title}`,
           complete: state.completed.includes(i + 1),
-          available: true,
+          available: canOpenDesignDay(i + 1, state.completed, adminMode),
           onClick: () => openDay(i + 1),
         }))}
       />
@@ -157,9 +162,7 @@ export default function DesignWorkshop({
               </h4>
               {page.brief.paragraphs.map((paragraph) => (
                 <p key={paragraph}>
-                  {paragraph.split(/(\*\*[^*]+\*\*)/g).map((part, offset) =>
-                    offset % 2 ? <strong key={offset}>{part.slice(2, -2)}</strong> : part,
-                  )}
+                  {renderLessonText(paragraph)}
                 </p>
               ))}
               <div className="design-day-links">
@@ -184,10 +187,10 @@ export default function DesignWorkshop({
                   <h3>{step.title}</h3>
                   <p>
                     {typeof step.body === 'string'
-                      ? renderStepText(step.body)
+                      ? renderLessonText(step.body)
                       : step.body.map((part) =>
                           typeof part === 'string' ? (
-                            renderStepText(part)
+                            renderLessonText(part)
                           ) : (
                             <button
                               key={part.destination}
@@ -225,7 +228,7 @@ export default function DesignWorkshop({
             </ol>
           )}
           {multiPage && (
-            <nav className="design-page-navigation" aria-label="Day 1 pages">
+            <nav className="design-page-navigation" aria-label={`Day ${day} pages`}>
               {pageIndex > 0 && (
                 <button
                   type="button"

@@ -328,3 +328,93 @@
     padding: 9px 4px;
   }
 }
+
+.everyday-switch { margin: 8px 0 16px; font-size: var(--coco-text-control); }
+.everyday-switch button, .training-code-line input {
+  background: transparent; color: inherit; border: 0; border-radius: 0; font: inherit;
+}
+.everyday-switch button { padding: 4px 0; min-height: 32px; }
+.everyday-switch .training-code-trigger { color: var(--coco-color-primary); }
+.training-code-trigger:hover { text-decoration: underline; }
+.training-code-trigger span { margin-inline-start: 3px; }
+.training-code-line {
+  display: flex; align-items: center; gap: 12px; max-width: 310px;
+  border-bottom: 1px solid var(--coco-color-border);
+}
+.training-code-line:focus-within { border-color: var(--coco-color-primary); }
+.training-code-line input { flex: 1; min-width: 0; padding: 5px 0; outline: none; }
+.training-code-line button[type="submit"] { color: var(--coco-color-primary); font-weight: 600; }
+.training-code-line button:disabled { opacity: .5; cursor: default; }
+.training-code-line .training-code-cancel { min-width: 28px; font-size: 18px; color: var(--coco-color-text-muted); }
+.everyday-switch [role="alert"] { margin: 5px 0 0; }
+
+.design-day-dialog { width: min(640px, 100%); }
+.design-day-dialog .training-dialog-header { align-items: flex-start; }
+.design-day-dialog .training-dialog-header h2 { line-height: 1.25; }
+.design-day-dialog p { margin: 0; line-height: 1.55; }
+.design-day-dialog .design-day-goal { color: var(--coco-color-text-secondary); max-width: none; }
+.design-day-steps {
+  margin: 22px 0;
+  padding-inline-start: 1.5rem;
+  display: grid;
+  gap: 16px;
+}
+.design-day-steps li { padding-inline-start: 6px; }
+.design-day-steps li::marker { color: var(--coco-color-text-muted); font-variant-numeric: tabular-nums; }
+.design-day-dialog h3 { margin: 0 0 3px; font-size: 1rem; line-height: 1.4; }
+.design-day-steps p, .design-day-handoff p { font-size: .9375rem; color: var(--coco-color-text-secondary); }
+.design-day-links { display: flex; flex-wrap: wrap; gap: 4px 18px; margin-top: 5px; }
+.design-day-links a { color: var(--coco-color-primary); text-underline-offset: 3px; }
+.design-day-steps code {
+  font-family: var(--coco-font-mono);
+  font-size: .92em;
+  background: var(--coco-color-surface-muted);
+  border-radius: 4px;
+  padding: 1px 4px;
+}
+.design-day-steps blockquote { margin: 8px 0 0; padding-inline-start: 12px; border-inline-start: 2px solid var(--coco-color-border); line-height: 1.5; }
+.design-day-handoff { padding-top: 16px; border-top: 1px solid var(--coco-color-border); }
+.design-day-handoff label { margin-top: 12px; }
+.design-day-handoff label { display: block; font-weight: 600; }
+.design-day-handoff textarea { box-sizing: border-box; display: block; width: 100%; margin-top: 6px; padding: 9px; border: 1px solid var(--coco-color-border); border-radius: var(--coco-radius-control); font: inherit; font-weight: 400; color: var(--coco-color-text); background: var(--coco-color-surface); resize: vertical; }
+
+.design-day-dialog .design-day-context {
+  color: var(--coco-color-text-muted);
+  font-size: var(--coco-text-secondary);
+  margin-bottom: 8px;
+}
+
+.design-page-navigation { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.design-project-brief {
+  margin: 20px 0;
+  padding: 18px 20px;
+  border-radius: 12px;
+  background: var(--coco-color-accent-soft);
+}
+.design-project-brief h4 { display: flex; align-items: center; gap: 8px; color: var(--coco-color-primary); margin: 0 0 8px; font-size: 1rem; }
+.design-project-brief p { color: var(--coco-color-text-secondary); }
+.design-project-brief p + p { margin-top: 10px; }
+.design-page-navigation button {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border-radius: 50%;
+  font-size: 20px;
+}
+.design-page-navigation .training-primary { margin-inline-start: auto; }
+.design-page-navigation + .design-day-handoff { margin-top: 16px; }
+.design-project-brief h4 svg { flex-shrink: 0; }
+.design-project-brief .design-day-links { margin-top: 12px; align-items: baseline; }
+.design-project-brief .design-day-links span { font-size: var(--coco-text-secondary); }
+.training-page button.design-jump {
+  display: inline;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--coco-color-primary);
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}

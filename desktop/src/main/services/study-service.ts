@@ -4,7 +4,8 @@ import fs from 'fs/promises';
 import path from 'path';
 import type { IpcMain } from 'electron';
 import type { CocoGatewayClient } from './gateway-client';
-import type { DailyReflection, StudyState } from '../../shared/study';
+import validReflection from './valid-reflection';
+import type { StudyState } from '../../shared/study';
 import registerTrainingMaterialsIpc from './training-materials-ipc';
 import registerTrainingSubmissionIpc from './training-submission-ipc';
 import {
@@ -33,43 +34,6 @@ const MAX_POST_ASSESSMENT_FILE_BYTES = 64 * 1024 * 1024;
 const MAX_POST_ASSESSMENT_TOTAL_BYTES = 72 * 1024 * 1024;
 const MAX_DELIVERABLE_BYTES = 20 * 1024 * 1024;
 const MAX_DELIVERABLE_FILES = 5;
-
-function validReflection(raw: unknown): DailyReflection {
-  if (!raw || typeof raw !== 'object')
-    throw new Error('Please answer every reflection question.');
-  const candidate = raw as Partial<DailyReflection>;
-  const ratings = [
-    candidate.q1,
-    candidate.q2,
-    candidate.q3,
-    candidate.q4,
-    candidate.q5,
-  ];
-  const responses = [candidate.q6, candidate.q7, candidate.q8];
-  if (
-    ratings.some(
-      (rating) =>
-        !Number.isInteger(rating) || Number(rating) < 1 || Number(rating) > 5,
-    ) ||
-    responses.some(
-      (response) =>
-        typeof response !== 'string' ||
-        !response.trim() ||
-        response.trim().length > 5000,
-    )
-  )
-    throw new Error('Please answer every reflection question.');
-  return {
-    q1: Number(candidate.q1),
-    q2: Number(candidate.q2),
-    q3: Number(candidate.q3),
-    q4: Number(candidate.q4),
-    q5: Number(candidate.q5),
-    q6: candidate.q6!.trim(),
-    q7: candidate.q7!.trim(),
-    q8: candidate.q8!.trim(),
-  };
-}
 
 function validQuestionnaire(raw: unknown): ExecutionQuestionnaire {
   if (!raw || typeof raw !== 'object')

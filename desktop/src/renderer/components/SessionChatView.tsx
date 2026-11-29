@@ -115,7 +115,8 @@ function SessionChatContent() {
     };
   }, []);
   const [contentZoomFactor, setContentZoomFactor] = useState(1);
-  const [showSettings, setShowSettings] = useState(false);
+  const [settingsPage, setShowSettings] = useState<boolean | 'connections'>(false);
+  const showSettings = Boolean(settingsPage);
   const [showHistory, setShowHistory] = useState(false);
   const studyAccess = useStudyAccess();
   const [historyLoading, setHistoryLoading] = useState(false);
@@ -1955,6 +1956,7 @@ function SessionChatContent() {
           <>
             <div className="workspace-training" hidden={showSettings}>
               <TrainingView
+                onOpenConnections={() => setShowSettings('connections')}
                 guideLearningStep={guideLearningStep}
                 guideHighlight={guideHighlight}
                 visible={activePage === 'tasks' && !showSettings}
@@ -1963,6 +1965,7 @@ function SessionChatContent() {
             </div>
             {showSettings && (
               <SettingsPanel
+                initialCategory={settingsPage === 'connections' ? 'connections' : 'general'}
                 sections={{
                   general: (
                     <>

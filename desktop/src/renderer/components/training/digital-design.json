@@ -1,0 +1,247 @@
+[
+  {
+    "title": "Meet your video project",
+    "handoff": "Choose one screenshot of something you created with AI in Figma today. We’ll return to your video project tomorrow.",
+    "action": "Choose screenshot",
+    "pages": [
+      {
+        "title": "Welcome to the Coco AI Literacy Upskilling Camp!",
+        "goal": "Over the next week, you’ll explore how AI can work with design tools such as Figma and video editing software. You’ll practice using AI throughout your creative workflow while keeping control of the ideas, decisions, and final result.",
+        "brief": {
+          "title": "Bring Attention Back to Everyday Life",
+          "paragraphs": [
+            "To make the week-long AI literacy upskilling rewarding, we design a challenge for you. In the modern society, apps, ads, and feeds compete for our attention every day. This project invites you to pause and **notice something close to you** — a small object, a familiar ritual, or a fleeting moment that you cherish.",
+            "Show what makes it meaningful to you, and **the goal is to invite viewers to notice something in their own surroundings**. Limit the video length to under one minute.",
+            "We provide some examples for you to understand the challenge but you are more than welcome to come up with your own ideas."
+          ],
+          "links": [
+            {
+              "label": "EAT",
+              "url": "https://vimeo.com/27243869"
+            },
+            {
+              "label": "Seconds of Beauty",
+              "url": "https://vimeo.com/32071937"
+            }
+          ]
+        },
+        "steps": []
+      },
+      {
+        "title": "Explore AI with Figma.",
+        "goal": "You have the whole week to develop your video and we want to make sure you know how to use AI to upgrade your workflow. Today, you’ll start by exploring how AI can help you make edits in Figma. Some of the tedious tasks like drawing repetitive shapes, aligning objects, and making animation can be done by AI now.",
+        "steps": [
+          {
+            "title": "Connect Figma to Coco",
+            "body": [
+              "Go to ",
+              {
+                "label": "Settings → Connections",
+                "destination": "connections"
+              },
+              " in Coco and enable the Figma connection. This lets Coco take action inside Figma. You describe what you want, review the result, and guide the next steps. For an introduction to how connections work, see the ",
+              {
+                "label": "Tool chapter in Agent 101",
+                "destination": "tool"
+              },
+              "."
+            ]
+          },
+          {
+            "title": "Set up your workspace",
+            "body": "Create a new Figma file named `bring-attention-back`. Add an empty frame (a space to draw in), name it `test`, and select it."
+          }
+        ]
+      },
+      {
+        "title": "Test Figma connection",
+        "steps": [
+          {
+            "title": "Ask Coco to create a flower",
+            "body": "With your frame selected, open Coco Chat and enter the request below. Then look in Figma to see whether the flower appears. If something doesn’t work, describe what happened to Coco and ask it to help.",
+            "prompt": "Help me create a flower in the selected frame."
+          },
+          {
+            "title": "Experiment",
+            "body": "Once the connection works, explore what you can create together. Try changing the flower’s colors or style, adding a background, or creating something inspired by an everyday object you cherish."
+          },
+          {
+            "title": "Practice giving feedback",
+            "body": "What do you like? What should change? How could you describe your idea more clearly? Tell Coco what you’d like to try next."
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "title": "Collect your everyday moments",
+    "handoff": "Keep your photos, clips, and chosen order for the edit. There’s no file to attach today.",
+    "action": "Continue to reflection",
+    "pages": [
+      {
+        "title": "Collect your everyday moments",
+        "goal": "Gather at least eight small moments you’d like someone else to notice.",
+        "steps": [
+          {
+            "title": "Look close to home",
+            "body": "Pick a part of your day you know well, such as making breakfast or walking home. Look through your phone for details that belong to it. A kettle starting to steam, a chipped cup, and a hand reaching across the table could all belong to the same story."
+          },
+          {
+            "title": "Gather photos or short clips",
+            "body": "Record any moments you’re missing. If you use someone else’s work, check that you can reuse it and save the source for your credits."
+          },
+          {
+            "title": "Try two orders",
+            "body": "Arrange the moments the way you want viewers to see them. Describe that order to Coco and ask for another. Keep the version that best tells your story.",
+            "prompt": "Here are my eight moments in order. Which one would you open with? Suggest a different ending and tell me how it changes the feeling."
+          },
+          {
+            "title": "Choose the shape of your film",
+            "body": "Decide whether your film will be wide or upright, and whether your title will appear at the start or end."
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "title": "Design your title and thumbnail",
+    "handoff": "Choose the cover image. Keep the opening or closing card for your final edit.",
+    "action": "Choose cover image",
+    "pages": [
+      {
+        "title": "Design your title and thumbnail",
+        "goal": "Make two images in Figma. One appears inside your film. The other is the cover viewers see before they press play.",
+        "steps": [
+          {
+            "title": "Match the shape of your video",
+            "body": "Create a Figma frame for your artwork. Set it to 1920 × 1080 pixels for a wide film, or 1080 × 1920 for an upright film."
+          },
+          {
+            "title": "Make an opening or closing card",
+            "body": "Write a short title or closing line. Ask Coco to show two treatments, such as a shadow and an outline. Look at both against your background and choose the one that sets the right mood and reads clearly. If you want the words to move, describe the motion to Coco and try it in your editor later."
+          },
+          {
+            "title": "Make the cover image",
+            "body": "Export your card as a PNG image for Day 7. Duplicate the design for your cover (also called a thumbnail). Zoom out to check that it reads at a small size, then export the cover too."
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "title": "Try an edit with Coco",
+    "handoff": "Save the editable project so you can return to it on Day 6. There’s no file to attach today.",
+    "action": "Continue to reflection",
+    "pages": [
+      {
+        "title": "Try an edit with Coco",
+        "goal": "On Day 1 you gave Coco a drawing tool. Today you’ll give it a video editing tool and check that you can still move and trim the clips it arranges.",
+        "steps": [
+          {
+            "title": "Open your editor",
+            "body": "Choose Adobe Premiere Pro or CapCut and open a project. If your facilitator has prepared the connection, use it. Otherwise, share the setup guide for your editor with Coco and ask it to walk you through the instructions one step at a time.",
+            "links": [
+              {
+                "label": "Premiere Pro setup",
+                "url": "https://github.com/leancoderkavy/premiere-pro-mcp"
+              },
+              {
+                "label": "CapCut setup",
+                "url": "https://github.com/renezander030/capcut-cli"
+              }
+            ]
+          },
+          {
+            "title": "Bring in your clips",
+            "body": "In Coco, select the folder with your clips and share your chosen order. Follow any import steps your facilitator gives you.",
+            "prompt": "Place these clips in my planned order so I can move or trim them."
+          },
+          {
+            "title": "Try moving one clip",
+            "body": "Find the timeline, the strip where clips play in order. Press play, move one clip, and play it again. If your clips don’t appear, tell Coco which editor is open, what you asked it to do, and what you see on screen. Include any error message so it can help you try again."
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "title": "Choose music and listen for changes",
+    "handoff": "Keep the music, clips, and timing notes together for tomorrow. Adjust your clip order if the music gives you a new idea.",
+    "action": "Continue to reflection",
+    "pages": [
+      {
+        "title": "Choose music and listen for changes",
+        "goal": "Choose a piece of music and find the moments where a new image would feel right.",
+        "steps": [
+          {
+            "title": "Choose a track you can use",
+            "body": "Play a few tracks while looking at your clips. Which one gives the scene the feeling you want? Pick a track you have permission to use. Save the creator’s name, source link, reuse terms, and credit you’ll need on Day 7."
+          },
+          {
+            "title": "Pick a short section",
+            "body": "Write down where it starts and ends in the original track. Leave time for your title or closing card so the whole film fits under one minute."
+          },
+          {
+            "title": "Listen for changes",
+            "body": "Count the beginning of your chosen section as 0:00. For example, if you use 0:20 to 0:50 of a song, your section ends at 0:30. Note that end time and a few places to change images, such as “0:06 — switch to the cup when the drum comes in.” If Coco can hear the audio, ask for suggestions and check them by ear."
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "title": "Make your first cut",
+    "handoff": "Choose the first version you watched and revised. Use an MP4 or MOV video.",
+    "action": "Choose first cut",
+    "pages": [
+      {
+        "title": "Make your first cut",
+        "goal": "Build a first version of your film. Let Coco arrange the pieces, then decide how long each moment deserves on screen.",
+        "steps": [
+          {
+            "title": "Give Coco your plan",
+            "body": "In Coco, choose the folder containing your clips and music as your workspace. Tell Coco which editing project to use, the order you planned, the section of the song to use, and the times you marked for image changes."
+          },
+          {
+            "title": "Ask for a first edit",
+            "body": "Try this request in Coco. Change the time for the title to suit your film.",
+            "prompt": "Put my clips in order in my editor. Use my chosen section of music and change images at the times I marked. Leave three seconds for my title."
+          },
+          {
+            "title": "Watch and adjust",
+            "body": "Watch once without pausing. Where did you want a little more time to look? Play that part again and lengthen the shot, move the cut, or ask Coco for a specific adjustment. Save the editable project for tomorrow and export a video you can play today."
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "title": "Finish and share your film",
+    "handoff": "Choose the final MP4 and save it with the text below. Share a copy with the research team as your facilitator directs. Only the research team will review your submission. They need your permission to show it publicly.",
+    "action": "Choose final film",
+    "pages": [
+      {
+        "title": "Finish and share your film",
+        "goal": "Finish your film and give viewers a reason to notice something in their own surroundings.",
+        "steps": [
+          {
+            "title": "Add your artwork",
+            "body": "Reopen your Coco chat, or show a new chat your folder and editing project. Add the opening or closing card you made on Day 3."
+          },
+          {
+            "title": "Watch the whole film",
+            "body": "Watch from the first picture to the last sound. Listen for music that stops too suddenly or a cut that interrupts a moment. Ask Coco to try one adjustment, such as fading the title in as the music begins. Play it again and decide which version to keep."
+          },
+          {
+            "title": "Introduce your piece",
+            "body": "Give the film a title. In 40–80 words, say what you noticed, why it matters to you, and what you invite viewers to notice. Credit any sources you used."
+          },
+          {
+            "title": "Check the exported video",
+            "body": "Export an MP4 and play that file once. Check that the film, including titles and credits, runs under one minute."
+          }
+        ]
+      }
+    ]
+  }
+]

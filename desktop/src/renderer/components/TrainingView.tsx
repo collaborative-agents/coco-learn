@@ -14,6 +14,7 @@ import TrainingDialog from './training/TrainingDialog';
 import TrainingAnnouncement from './training/TrainingAnnouncement';
 import { loadMaterials } from './training/training-materials-cache';
 import TrainingTaskDetail from './training/TrainingTaskDetail';
+import DesignWorkshop, { type WorkshopState } from './training/DesignWorkshop';
 import TrainingProgress from './training/TrainingProgress';
 import ToolChapter from './training/ToolChapter';
 import ContextChapter from './training/ContextChapter';
@@ -31,17 +32,43 @@ import './TrainingView.css';
 export default function TrainingView({
   visible = true,
   refreshKey = 0,
+  onOpenConnections,
   guideHighlight,
   guideLearningStep,
 }: {
   visible?: boolean;
   refreshKey?: number;
+  onOpenConnections?: () => void;
   guideHighlight?: RunnerGuide['highlight'];
   guideLearningStep?: RunnerGuide['learningStep'];
 }) {
-  const { state, studentMode, error, setError, refresh, hostedTrainingEnabled } = useTrainingState(
-    visible,
+  const [workshop, setWorkshop] = useState<WorkshopState>({ enrolled: false, completed: [] });
+  const [code, setCode] = useState('');
+  const [joinError, setJoinError] = useState('');
+  const [enterCode, setEnterCode] = useState(false);
+  const [joining, setJoining] = useState(false);
+  const codeTrigger = useRef<HTMLButtonElement>(null);
+  const timelineHeading = useRef<HTMLHeadingElement>(null);
+  function closeCodeEntry(joinedCourse = false) {
+    setEnterCode(false);
+    setJoinError('');
+    setCode('');
+    requestAnimationFrame(() => (joinedCourse ? timelineHeading : codeTrigger).current?.focus());
+  }
+  const designActive = workshop.enrolled && !workshop.generalSelected;
+  const joined = designActive || workshop.generalSelected === true;
+  useEffect(() => {
+    if (!visible) return undefined;
+    let current = true;
+    api('design-course-state').then(value => {
+      if (current && value && typeof value.enrolled === 'boolean') setWorkshop(value);
+    }).catch(() => {});
+    return () => { current = false; };
+  }, [visible, refreshKey]);
+  const { state, studentMode, adminAvailable, error, setError, refresh, hostedTrainingEnabled } = useTrainingState(
+    visible && joined,
     refreshKey,
+    designActive,
   );
   useEffect(() => {
     window.electron?.ipcRenderer.sendMessage('training-panel-visible', visible);
@@ -158,8 +185,10 @@ export default function TrainingView({
     [refresh, setError],
   );
   const studentExperience = state?.role === 'participant' || studentMode;
-  const adminMode =
-    (state?.role === 'admin' || state?.role === 'super_admin') && !studentMode;
+  const canUseStudentMode = designActive
+    ? adminAvailable
+    : state?.role === 'admin' || state?.role === 'super_admin';
+  const adminMode = canUseStudentMode && !studentMode;
   const followUpUnlocked =
     adminMode ||
     Boolean(
@@ -192,7 +221,7 @@ export default function TrainingView({
     [adminMode, trainingUnlocked, state?.started_at],
   );
   const prefetchTasks = JSON.stringify(
-    visible && state
+    visible && workshop.generalSelected && state
       ? state.days
           .filter((day) => day.available && dayCanOpen(day))
           .map((day) => [state.user_id, day.day, day.filename])
@@ -235,7 +264,13 @@ export default function TrainingView({
     postAssessmentUnlocked,
     followUpUnlocked,
   ]);
-  if (gettingStartedOpen) {
+  function openChapter(level: number) {
+    setQuestLevel(level);
+    setToolChatError('');
+    setQuestOpen(true);
+    if (level === 0) window.electron?.ipcRenderer.sendMessage('learning-tour-progress', 'tool-opened');
+  }
+  if (joined && gettingStartedOpen) {
     return (
       <main className="training-page training-page--getting-started">
         <GettingStarted view="article" onBack={() => setGettingStartedOpen(false)} onStart={() => setGettingStartedOpen(false)} />
@@ -253,18 +288,15 @@ export default function TrainingView({
           questOpen
         }
       >
+        {joined && <>
         <GettingStarted />
         <div id="onboarding-agent101">
         <AgenticQuest
           adminMode={adminMode}
-          onOpen={(level) => {
-            setQuestLevel(level);
-            setToolChatError('');
-            setQuestOpen(true);
-            if (level === 0) window.electron?.ipcRenderer.sendMessage('learning-tour-progress', 'tool-opened');
-          }}
+          onOpen={openChapter}
         />
         </div>
+        </>}
         <section
           className="training-main-challenge"
           id="onboarding-training"
@@ -272,14 +304,54 @@ export default function TrainingView({
         >
           <header className="training-header">
             <div className="training-header-topline">
-              <h1 id="training-challenge-title">AI Literacy Challenge</h1>
-              {state && <TrainingAnnouncement />}
+              <h1 id="training-challenge-title" ref={timelineHeading} tabIndex={-1}>AI Literacy Challenge</h1>
+              {workshop.generalSelected && state && <TrainingAnnouncement />}
             </div>
-            <p>
-              Build your skills, one day at a time. Learn to work thoughtfully
-              with AI.
-            </p>
+            <p>{!joined ? 'Enter the training code from your facilitator to open your timeline.' :
+              designActive ? 'Digital design workshop · Bring Attention Back to Everyday Life' :
+              'Build your skills, one day at a time. Learn to work thoughtfully with AI.'}</p>
           </header>
+          <div className="everyday-switch">
+            {!joined || enterCode ? (
+              <form onKeyDown={e => {
+                if (e.key === 'Escape' && !joining) closeCodeEntry();
+              }} onSubmit={async e => {
+                e.preventDefault();
+                if (joining || !code.trim()) return;
+                setJoining(true);
+                try {
+                  const result = await api('design-course-join', code) as WorkshopState;
+                  setWorkshop(result);
+                  setNotice(result.generalSelected ? 'General training selected.' : '');
+                  closeCodeEntry(true);
+                } catch {
+                  setJoinError('Couldn’t open this training. Check your code and try again.');
+                } finally {
+                  setJoining(false);
+                }
+              }}>
+                <div className="training-code-line">
+                  <input autoFocus={enterCode}
+                    aria-label="Code from your facilitator" placeholder="Training code"
+                    autoComplete="off" spellCheck={false} value={code}
+                    aria-invalid={Boolean(joinError)} aria-describedby={joinError ? 'training-code-error' : undefined}
+                    onChange={e => { setCode(e.target.value); setJoinError(''); }} />
+                  <button type="submit" disabled={joining || !code.trim()}>{joining ? 'Joining…' : 'Join'}</button>
+                  {joined && <button type="button" className="training-code-cancel" aria-label="Cancel code entry"
+                    disabled={joining} onClick={() => closeCodeEntry()}>×</button>}
+                </div>
+                {joinError && <p id="training-code-error" role="alert">{joinError}</p>}
+              </form>
+            ) : (
+              <button type="button" ref={codeTrigger} className="training-code-trigger"
+                onClick={() => setEnterCode(true)}>Change training code <span aria-hidden="true">→</span></button>
+            )}
+          </div>
+          {designActive ? <DesignWorkshop
+            state={workshop} update={setWorkshop} lessonVisible={visible && !questOpen}
+            onOpenConnections={onOpenConnections}
+            onOpenTool={() => openChapter(0)}
+          /> : workshop.generalSelected && <>
           {(state || !hostedTrainingEnabled) && (
             <TrainingProgress
               preview={!hostedTrainingEnabled}
@@ -373,20 +445,6 @@ export default function TrainingView({
             </p>
           ) : (
             <>
-              {state.role !== 'participant' && (
-                <div className="training-toolbar">
-                  <button
-                    type="button"
-                    aria-pressed={studentMode}
-                    disabled={busy}
-                    onClick={() =>
-                      act(() => api('study-student-mode', !studentMode))
-                    }
-                  >
-                    {studentMode ? 'Exit student mode' : 'Student mode'}
-                  </button>
-                </div>
-              )}
               {!state.tutoring_allowed && (
                 <p className="training-info">
                   AI tutoring is disabled for your account. Your available
@@ -394,6 +452,20 @@ export default function TrainingView({
                 </p>
               )}
             </>
+          )}
+          </>}
+          {designActive && error && <p role="alert" className="training-error">{error}</p>}
+          {joined && canUseStudentMode && (
+            <div className="training-toolbar">
+              <button
+                type="button"
+                aria-pressed={studentMode}
+                disabled={busy}
+                onClick={() => act(() => api('study-student-mode', !studentMode))}
+              >
+                {studentMode ? 'Exit student mode' : 'Student mode'}
+              </button>
+            </div>
           )}
         </section>
       </div>
@@ -478,7 +550,7 @@ export default function TrainingView({
           )}
         </div>
       </TrainingDialog>
-      {state && (
+      {workshop.generalSelected && state && (
         <>
           <TrainingDialog
             open={active === 'pre'}

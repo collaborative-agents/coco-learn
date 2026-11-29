@@ -124,25 +124,39 @@
     ]
   },
   {
-    "title": "Design your title and thumbnail",
-    "handoff": "Choose the cover image. Keep the opening or closing card for your final edit.",
-    "action": "Choose cover image",
+    "title": "Design your opening or ending",
+    "handoff": "Submit your thumbnail. Keep the opening or ending card for Day 7.",
+    "action": "Choose thumbnail",
     "pages": [
       {
-        "title": "Design your title and thumbnail",
-        "goal": "Make two images in Figma. One appears inside your film. The other is the cover viewers see before they press play.",
+        "title": "Design a card for your film.",
+        "goal": "In Figma, make an opening title that draws viewers in or a closing line that leaves them with a thought.",
         "steps": [
           {
-            "title": "Match the shape of your video",
-            "body": "Create a Figma frame for your artwork. Set it to 1920 × 1080 pixels for a wide film, or 1080 × 1920 for an upright film."
+            "title": "Set up your frame",
+            "body": "Use the shape you chose yesterday. Make your Figma frame 1920 × 1080 pixels for landscape (wide) or 1080 × 1920 for portrait (upright). Add your title or closing line."
           },
           {
-            "title": "Make an opening or closing card",
-            "body": "Write a short title or closing line. Ask Coco to show two treatments, such as a shadow and an outline. Look at both against your background and choose the one that sets the right mood and reads clearly. If you want the words to move, describe the motion to Coco and try it in your editor later."
+            "title": "Find the feeling you want",
+            "body": "Try a font, a color, and a place for the words on the screen. If you’d like inspiration, ask Coco to show you a variation. Choose the design that feels right for your film."
           },
           {
-            "title": "Make the cover image",
-            "body": "Export your card as a PNG image for Day 7. Duplicate the design for your cover (also called a thumbnail). Zoom out to check that it reads at a small size, then export the cover too."
+            "title": "Try a text effect",
+            "body": "Give the words a shadow, an outline, or a gradient that blends two colors. Check how they look against the background. If you want to try animation, describe the movement to Coco and ask for help with the steps."
+          }
+        ]
+      },
+      {
+        "title": "Make your thumbnail.",
+        "goal": "This is the cover image viewers see before they press play.",
+        "steps": [
+          {
+            "title": "Adapt your design",
+            "body": "Save your opening or ending card for the film. Duplicate the frame for your thumbnail. Use a similar font or color, and pick one detail that gives viewers a glimpse of your story."
+          },
+          {
+            "title": "Check it at a small size",
+            "body": "Zoom out in Figma. Can you still read the words and recognize the image? Adjust the text or simplify the background if needed, then export the thumbnail as a PNG."
           }
         ]
       }

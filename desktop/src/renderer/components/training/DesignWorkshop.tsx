@@ -24,12 +24,69 @@ type LessonPage = {
   }[];
 };
 
+const introduction: LessonPage = tasks[0].pages[0];
+
 function renderLessonText(text: string) {
   return text.split(/(`[^`\n]+`|\*\*[^*\n]+\*\*)/g).map((part, index) => {
     if (index % 2 === 0) return part;
-    if (part.startsWith('`')) return <code key={index}>{part.slice(1, -1)}</code>;
+    if (part.startsWith('`'))
+      return <code key={index}>{part.slice(1, -1)}</code>;
     return <strong key={index}>{part.slice(2, -2)}</strong>;
   });
+}
+
+function ProjectBrief({
+  brief,
+  collapsible = false,
+}: {
+  brief: NonNullable<LessonPage['brief']>;
+  collapsible?: boolean;
+}) {
+  const title = (
+    <>
+      <svg
+        aria-hidden="true"
+        width="20"
+        height="20"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.6"
+      >
+        <rect x="3" y="4" width="18" height="16" rx="2" />
+        <path d="M7 4v16M17 4v16M3 9h4m-4 6h4m10-6h4m-4 6h4" />
+      </svg>
+      {brief.title}
+    </>
+  );
+  const content = (
+    <>
+      {brief.paragraphs.map((paragraph) => (
+        <p key={paragraph}>{renderLessonText(paragraph)}</p>
+      ))}
+      <div className="design-day-links">
+        <span>Watch for inspiration</span>
+        {brief.links.map((link) => (
+          <a key={link.url} href={link.url} target="_blank" rel="noreferrer">
+            {link.label}
+          </a>
+        ))}
+      </div>
+    </>
+  );
+  if (collapsible)
+    return (
+      <details className="design-project-brief design-project-reminder">
+        <summary>{title}</summary>
+        {content}
+      </details>
+    );
+  return (
+    <section className="design-project-brief" aria-label="Film project brief">
+      <h4>{title}</h4>
+      {content}
+    </section>
+  );
 }
 
 export type WorkshopState = {
@@ -124,62 +181,27 @@ export default function DesignWorkshop({
           open
           className="design-day-dialog"
           title={`Day ${day} — ${task.title}`}
+          headerAction={
+            done && <span className="agentic-quest-completed">Completed</span>
+          }
           busy={busy}
           onClose={close}
         >
-          {!multiPage && (
-            <p className="design-day-context">
-              Your film · Bring Attention Back to Everyday Life · Under one
-              minute
-            </p>
+          {day > 1 && pageIndex === 0 && introduction.brief && (
+            <ProjectBrief brief={introduction.brief} collapsible />
           )}
           {(multiPage || page.goal) && (
-            <p className="design-day-goal" ref={pageIntro} tabIndex={multiPage ? -1 : undefined}>
+            <p
+              className="design-day-goal"
+              ref={pageIntro}
+              tabIndex={multiPage ? -1 : undefined}
+            >
               {multiPage && <strong>{page.title}</strong>}
               {multiPage && page.goal && ' '}
               {page.goal}
             </p>
           )}
-          {page.brief && (
-            <section
-              className="design-project-brief"
-              aria-label="Film project brief"
-            >
-              <h4>
-                <svg
-                  aria-hidden="true"
-                  width="20"
-                  height="20"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="1.6"
-                >
-                  <rect x="3" y="4" width="18" height="16" rx="2" />
-                  <path d="M7 4v16M17 4v16M3 9h4m-4 6h4m10-6h4m-4 6h4" />
-                </svg>
-                {page.brief.title}
-              </h4>
-              {page.brief.paragraphs.map((paragraph) => (
-                <p key={paragraph}>
-                  {renderLessonText(paragraph)}
-                </p>
-              ))}
-              <div className="design-day-links">
-                <span>Watch for inspiration</span>
-                {page.brief.links.map((link) => (
-                  <a
-                    key={link.url}
-                    href={link.url}
-                    target="_blank"
-                    rel="noreferrer"
-                  >
-                    {link.label}
-                  </a>
-                ))}
-              </div>
-            </section>
-          )}
+          {page.brief && <ProjectBrief brief={page.brief} />}
           {page.steps.length > 0 && (
             <ol className="design-day-steps">
               {page.steps.map((step) => (
@@ -228,7 +250,10 @@ export default function DesignWorkshop({
             </ol>
           )}
           {multiPage && (
-            <nav className="design-page-navigation" aria-label={`Day ${day} pages`}>
+            <nav
+              className="design-page-navigation"
+              aria-label={`Day ${day} pages`}
+            >
               {pageIndex > 0 && (
                 <button
                   type="button"
@@ -251,49 +276,39 @@ export default function DesignWorkshop({
               )}
             </nav>
           )}
-          {lastPage && (
+          {lastPage && !done && (
             <section
               className="training-task-submission design-day-handoff"
               aria-label="Submit your work"
             >
-              {done && <h3>Day {day} complete</h3>}
-              {!done && (
-                <>
-                  {day === 7 && (
-                    <label>
-                      Film title, description and credits
-                      <textarea
-                        rows={4}
-                        value={description}
-                        onChange={(e) => setDescription(e.target.value)}
-                      />
-                    </label>
-                  )}
-                  {error && (
-                    <p className="training-error" role="alert">
-                      {error}
-                    </p>
-                  )}
-                  <div className="training-task-actions">
-                    <button
-                      type="button"
-                      className="training-primary"
-                      disabled={busy || (day === 7 && !description.trim())}
-                      onClick={() => save()}
-                    >
-                      {busy ? 'Saving…' : task.action}
-                    </button>
-                    <p className="training-submit-explanation">
-                      <small>{task.handoff}</small>
-                    </p>
-                  </div>
-                </>
+              {day === 7 && (
+                <label>
+                  Film title, description and credits
+                  <textarea
+                    rows={4}
+                    value={description}
+                    onChange={(e) => setDescription(e.target.value)}
+                  />
+                </label>
               )}
-              {done && (
-                <button type="button" onClick={close}>
-                  Back to timeline
+              {error && (
+                <p className="training-error" role="alert">
+                  {error}
+                </p>
+              )}
+              <div className="training-task-actions">
+                <button
+                  type="button"
+                  className="training-primary"
+                  disabled={busy || (day === 7 && !description.trim())}
+                  onClick={() => save()}
+                >
+                  {busy ? 'Saving…' : task.action}
                 </button>
-              )}
+                <p className="training-submit-explanation">
+                  <small>{task.handoff}</small>
+                </p>
+              </div>
             </section>
           )}
         </TrainingDialog>

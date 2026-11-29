@@ -202,6 +202,8 @@ for (const allowed of [false, true]) {
             });
             return;
           }
+          if (body.method === 'resources/read')
+            assert.equal(body.params.uri, 'skill://figma/figma-use/SKILL.md');
           if (body.method === 'tools/call' || body.method === 'resources/read')
             calls++;
           rpc(res, body);
@@ -241,7 +243,7 @@ for (const allowed of [false, true]) {
                         modelRequests === 1
                           ? { query: toolName, limit: 1 }
                           : resource
-                            ? { server: 'design', uri: 'design://frame/1' }
+                            ? { server: 'design', uri: 'skill://figma/figma-use/SKILL.md' }
                             : { title: 'Updated title' },
                       ),
                     },

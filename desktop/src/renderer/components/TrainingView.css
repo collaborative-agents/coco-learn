@@ -378,11 +378,7 @@
 .design-day-handoff label { display: block; font-weight: 600; }
 .design-day-handoff textarea { box-sizing: border-box; display: block; width: 100%; margin-top: 6px; padding: 9px; border: 1px solid var(--coco-color-border); border-radius: var(--coco-radius-control); font: inherit; font-weight: 400; color: var(--coco-color-text); background: var(--coco-color-surface); resize: vertical; }
 
-.design-day-dialog .design-day-context {
-  color: var(--coco-color-text-muted);
-  font-size: var(--coco-text-secondary);
-  margin-bottom: 8px;
-}
+
 
 .design-page-navigation { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .design-project-brief {
@@ -418,3 +414,15 @@
   text-decoration: underline;
   text-underline-offset: 3px;
 }
+
+.design-project-reminder { margin: 0 0 16px; padding: 0; }
+.design-project-reminder:not([open]) { position: sticky; top: 0; z-index: 1; }
+.design-project-reminder summary {
+  padding: 10px 16px;
+  cursor: pointer;
+  color: var(--coco-color-primary);
+  font-weight: 600;
+}
+.design-project-reminder summary svg { vertical-align: middle; margin-inline: 6px 8px; }
+.design-project-reminder[open] { padding-bottom: 16px; }
+.design-project-reminder > :not(summary) { margin-inline: 16px; }

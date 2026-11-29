@@ -1458,7 +1458,10 @@ it('opens the design workshop with a code and shows a day that needs no upload',
   fireEvent.click(await screen.findByRole('button', { name: /Day 2 — Plan/ }));
   expect(await screen.findByRole('dialog', { name: /Day 2 — Plan/ })).toBeVisible();
   expect(screen.queryByRole('button', { name: 'Start check-in' })).toBeNull();
-  expect(screen.queryByText(/Your film ·/)).toBeNull();
+  const reminder = screen.getByText('Bring Attention Back to Everyday Life', { selector: 'summary' });
+  expect(reminder.closest('details')).not.toHaveAttribute('open');
+  fireEvent.click(reminder);
+  expect(within(reminder.closest('details')!).getByRole('link', { name: 'Seconds of Beauty' })).toBeVisible();
   fireEvent.click(screen.getByRole('button', { name: 'Next page' }));
   expect(screen.getByText(/but it is important to do the first draft by yourself/, { selector: 'strong' })).toBeVisible();
   expect(screen.getByText(/Choose the order yourself before showing it to Coco/)).toBeVisible();
@@ -1477,6 +1480,12 @@ it('opens the design workshop with a code and shows a day that needs no upload',
   expect(await screen.findByRole('button', { name: /Day 2 — Plan.*Complete/ })).toBeEnabled();
   expect(screen.getByRole('button', { name: /Day 3 —/ })).toBeEnabled();
   expect(screen.getByRole('button', { name: /Day 4 —/ })).toBeDisabled();
+  fireEvent.click(screen.getByRole('button', { name: /Day 2 — Plan.*Complete/ }));
+  const completed = within(screen.getByRole('dialog', { name: /Day 2 — Plan/ }));
+  expect(completed.getByText('Completed').closest('header')).toContainElement(completed.getByRole('button', { name: 'Close task details' }));
+  fireEvent.click(completed.getByRole('button', { name: 'Next page' }));
+  expect(completed.queryByText('Bring Attention Back to Everyday Life', { selector: 'summary' })).toBeNull();
+  expect(completed.queryByRole('region', { name: 'Submit your work' })).toBeNull();
   expect(invoke).toHaveBeenCalledWith('design-course-finish', 2, '');
 });
 

@@ -62,7 +62,7 @@ test('lists bundled skills in the picker and reveals their actual asset folders'
   const t = setup(assetsRoot);
   try {
     const skills = t.call('curated-skills-list');
-    expect(skills.map((skill: { name: string }) => skill.name)).toEqual(['browser', 'cua-driver']);
+    expect(skills.map((skill: { name: string }) => skill.name)).toEqual(['browser', 'connect-mcp', 'cua-driver']);
     for (const skill of skills) {
       expect(skill.description).toBeTruthy();
       expect(skill.instructions).toBeTruthy();

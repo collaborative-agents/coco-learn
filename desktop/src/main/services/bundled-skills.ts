@@ -39,7 +39,7 @@ export default function runtimeSkills(
   const overrides = new Set(
     curated?.paths.map((folder) => path.basename(folder)),
   );
-  const bundled = ['browser', 'cua-driver']
+  const bundled = ['browser', 'connect-mcp', 'cua-driver']
     .filter((name) => !overrides.has(name))
     .map((name) => path.join(assetsRoot, 'skills', name))
     .filter((folder) => fs.existsSync(path.join(folder, 'SKILL.md')));

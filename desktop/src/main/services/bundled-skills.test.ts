@@ -11,10 +11,11 @@ test('ships browser and desktop skills and retains account-specific skills', () 
   const skills = runtimeSkills(assets, curated);
   expect(skills.paths).toEqual([
     path.join(assets, 'skills/browser'),
+    path.join(assets, 'skills/connect-mcp'),
     path.join(assets, 'skills/cua-driver'),
     ...curated.paths,
   ]);
-  expect(runtimeSkills(assets).paths).toHaveLength(2);
+  expect(runtimeSkills(assets).paths).toHaveLength(3);
   expect(
     runtimeSkills(assets, { ...curated, revision: 'bob' }).revision,
   ).not.toBe(skills.revision);
@@ -23,7 +24,11 @@ test('ships browser and desktop skills and retains account-specific skills', () 
       paths: ['/user/skills/browser'],
       revision: 'override',
     }).paths,
-  ).toEqual([path.join(assets, 'skills/cua-driver'), '/user/skills/browser']);
+  ).toEqual([
+    path.join(assets, 'skills/connect-mcp'),
+    path.join(assets, 'skills/cua-driver'),
+    '/user/skills/browser',
+  ]);
 });
 
 test('reads the resource root supplied by the host and invalidates changed instructions', () => {

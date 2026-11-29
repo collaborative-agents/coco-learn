@@ -128,6 +128,7 @@ test('loads bundled browser and computer skills only for unrestricted execution'
   expect(createRuntime).toHaveBeenLastCalledWith(expect.objectContaining({
     skillPaths: [
       path.resolve(__dirname, '../../../assets/skills/browser'),
+      path.resolve(__dirname, '../../../assets/skills/connect-mcp'),
       path.resolve(__dirname, '../../../assets/skills/cua-driver'),
     ],
   }));

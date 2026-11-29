@@ -4,6 +4,7 @@ import fs from 'fs';
 import path from 'path';
 import { loadPiRuntime } from './pi-runtime-loader';
 import { mcpRevision } from './mcp-connections';
+import runtimeSkills from './bundled-skills';
 import { app } from 'electron';
 import type { AgentContextSnapshot } from '../../shared/agent-context';
 import PiEventTranslator from './pi-events';
@@ -235,6 +236,15 @@ export default class PiHarness {
         userText = transcription.text;
         options.emit({ type: 'transcription', text: userText });
       }
+      const skills = options.training
+        ? undefined
+        : runtimeSkills(
+            path.join(
+              app.isPackaged ? process.resourcesPath : app.getAppPath(),
+              'assets',
+            ),
+            options.curatedSkills,
+          );
       const key = JSON.stringify([
         options.sessionId,
         cwd,
@@ -243,7 +253,7 @@ export default class PiHarness {
         context.tools,
         options.tutorUrl,
         options.training,
-        options.curatedSkills,
+        skills,
         mcpRevision(app.getPath('userData')),
       ]);
       if (!this.runtime || key !== this.key) {
@@ -271,9 +281,7 @@ export default class PiHarness {
           designGameCharacter: (description: string) => { if (!this.active?.game?.designCharacter || this.active.stopped) throw Error('The character artist is unavailable.'); return this.active.game.designCharacter(description); },
           inspectGameArtwork: () => { if (!this.active?.game?.inspectArtwork || this.active.stopped) throw Error('Artwork preview is unavailable.'); return this.active.game.inspectArtwork(); },
           updateGameTheme: (changes: unknown) => { if (!this.active?.game || this.active.stopped) throw Error('This game run is no longer active.'); return this.active.game.updateTheme(changes); },
-          skillPaths: options.training
-            ? []
-            : (options.curatedSkills?.paths ?? []),
+          skillPaths: skills?.paths ?? [],
           persistTraining: options.training?.persist,
           requestWorkspaceAccess: async (signal?: AbortSignal) => {
             const run = this.active;

@@ -1,6 +1,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { createMcpExtension } from '@earendil-works/pi-coding-agent';
+import {
+  createMcpExtension,
+  createToolSearchExtension,
+} from '@earendil-works/pi-coding-agent';
 
 // Only this user-owned config is read; a workspace cannot launch MCP servers.
 export function browserExtensions({
@@ -27,6 +30,7 @@ export function browserExtensions({
     throw new Error('browser.json command must be an absolute path to npx.');
   }
   return [
+    ...(extraServers.length ? [createToolSearchExtension()] : []),
     createMcpExtension({
       credentials,
       logPath,

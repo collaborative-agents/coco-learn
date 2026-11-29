@@ -1,3 +1,4 @@
+import { conversationTitle } from '../../shared/conversation-title';
 import useGuideHighlight from './getting-started/useGuideHighlight';
 import { preserveOnboardingAnimation } from './getting-started/OnboardingMessage';
 import useOnboardingConversation, { onboardingId } from './getting-started/useOnboardingConversation';
@@ -310,7 +311,7 @@ function SessionChatContent() {
     if (!sessionId || closedTabIds.current.has(sessionId) || (!messages.length && activePage !== 'chat' && (!problem.trim() || problem === 'General help session'))) return;
     setOpenTabs(tabs => {
       const existing = tabs.find(tab => tab.sessionId === sessionId);
-      const tab = { ...existing, sessionId, problem, messages, createdAt: existing?.createdAt ?? Date.now(), updatedAt: Date.now() };
+      const tab = { ...existing, sessionId, title: conversationTitle(problem, messages, existing?.title), problem, messages, createdAt: existing?.createdAt ?? Date.now(), updatedAt: Date.now() };
       return existing ? tabs.map(item => item.sessionId === sessionId ? tab : item) : [...tabs, tab];
     });
   }, [viewedConversationId, problem, messages, activePage]);
@@ -2022,8 +2023,15 @@ function SessionChatContent() {
       >
         <ChatHeader
           chatEnabled={studyAccess === true}
-          tabs={openTabs.map(tab => ({ sessionId: tab.sessionId,
-            title: tab.sessionId === runnerSessionId ? 'Let’s build a game' : /^Chapter 1 · Tool|tool.*(quest|training)|tool calling/i.test(tab.problem) ? 'Tool side quest' : tab.title || (tab.problem === 'General help session' ? 'New chat' : tab.problem) || 'New chat' }))}
+          tabs={openTabs.map(tab => {
+            const title = conversationTitle(tab.problem, tab.messages, tab.title);
+            return {
+              sessionId: tab.sessionId,
+              title: tab.sessionId === runnerSessionId ? 'Let’s build a game'
+                : /^Chapter 1 · Tool|tool.*(quest|training)|tool calling/i.test(tab.problem) ? 'Tool side quest'
+                  : title === 'General help session' ? 'New chat' : title,
+            };
+          })}
           selectedId={viewedConversationId}
           switching={switchingConversation || checkingUnderstanding || voiceState !== 'idle'}
           onSelectTab={id => {

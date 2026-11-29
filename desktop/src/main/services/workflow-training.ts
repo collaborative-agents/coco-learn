@@ -1,6 +1,7 @@
 import fs from 'fs';
 import path from 'path';
 import { createHash, randomUUID } from 'crypto';
+import { listBundledSkills } from './bundled-skills';
 import type { IpcMain, IpcMainInvokeEvent } from 'electron';
 import type {
   WorkflowState,
@@ -50,6 +51,7 @@ export function validateSkill(value: unknown): SkillDraft {
   return { name, description: input(d.description, 1000), instructions, files };
 }
 export default function registerWorkflowTraining(options: {
+  assetsRoot?: string;
   ipc: IpcMain;
   root: () => string;
   user: (event: IpcMainInvokeEvent, run?: boolean) => string;
@@ -428,10 +430,25 @@ ${JSON.stringify(session.draft.files)}`,
 
   options.ipc.handle(
     'curated-skills-list',
-    (event) => read(options.user(event)).skills,
+    (event) => {
+      const saved = read(options.user(event)).skills;
+      const overrides = new Set(saved.map((skill) => skill.name));
+      return [
+        ...listBundledSkills(options.assetsRoot)
+          .map(({ skill }) => skill)
+          .filter((skill) => !overrides.has(skill.name)),
+        ...saved,
+      ];
+    },
   );
   options.ipc.handle('curated-skills-reveal', async (event, id: string) => {
     const user = options.user(event);
+    const bundled = listBundledSkills(options.assetsRoot).find(({ skill }) => skill.id === id);
+    if (bundled) {
+      const error = await options.reveal(bundled.directory);
+      if (error) throw new Error(error);
+      return;
+    }
     const skill = read(user).skills.find((item) => item.id === id);
     if (!skill) throw new Error('Skill not found for this account.');
     const error = await options.reveal(skillFolder(user, skill));

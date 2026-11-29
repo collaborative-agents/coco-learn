@@ -8,7 +8,7 @@ import { loadPiRuntime } from './pi-runtime-loader';
 import type { AgentActivity } from '../../shared/agent-execution';
 
 jest.mock('electron', () => ({
-  app: { getPath: () => '/tmp/coco-test', getAppPath: () => '/app' },
+  app: { getPath: () => '/tmp/coco-test', getAppPath: () => path.resolve(__dirname, '../../..') },
 }));
 jest.mock('./pi-runtime-loader', () => ({ loadPiRuntime: jest.fn() }));
 let decision: boolean | null;
@@ -114,6 +114,28 @@ function run(requestId = 'request', game = false) {
     },
   });
 }
+
+test('loads bundled browser and computer skills only for unrestricted execution', async () => {
+  const createRuntime = jest.fn(async () => ({
+    subscribe: () => () => {},
+    dispose() {},
+    abort: async () => {},
+    setHistoryLength() {},
+    prompt: async () => {},
+  }));
+  jest.mocked(loadPiRuntime).mockResolvedValue({ createRuntime });
+  await run();
+  expect(createRuntime).toHaveBeenLastCalledWith(expect.objectContaining({
+    skillPaths: [
+      path.resolve(__dirname, '../../../assets/skills/browser'),
+      path.resolve(__dirname, '../../../assets/skills/cua-driver'),
+    ],
+  }));
+  await run('game-request', true);
+  expect(createRuntime).toHaveBeenLastCalledWith(expect.objectContaining({
+    skillPaths: [],
+  }));
+});
 
 test('a greeting completes without a workspace prompt or grant; a later file call asks', async () => {
   await run();

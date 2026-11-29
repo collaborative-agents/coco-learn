@@ -15,6 +15,7 @@ import presentRunnerGuide, { isAnchoredLearningGuide } from '../shared/runner-gu
 import ensureChatConversation from './chat-conversation';
 import createAgent101Controller from './services/agent101-controller';
 import isInterfacePreview from './interface-preview';
+import enableSelectionCopy from './selection-copy';
 /* eslint global-require: off, no-console: off, promise/always-return: off */
 
 /**
@@ -1418,6 +1419,7 @@ ipcMain.handle(
 );
 
 const agent101 = createAgent101Controller({
+  assetsRoot: path.join(app.isPackaged ? process.resourcesPath : app.getAppPath(), 'assets'),
   ipc: ipcMain,
   root: () => app.getPath('userData'),
   currentUser: () => currentUserId,
@@ -2370,6 +2372,7 @@ const createChatWindow = () => {
   });
 
   configureMainWindow(chatWindow);
+  enableSelectionCopy(chatWindow);
   const refreshRunnerGuide = () => publishRunnerGuide();
   chatWindow.on('focus', refreshRunnerGuide);
   chatWindow.on('blur', refreshRunnerGuide);

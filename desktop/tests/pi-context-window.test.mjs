@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { contextWindowForModel } from '../release/app/agent/pi-context-window.mjs';
+import {
+  contextWindowForModel,
+  contextWindowInfo,
+} from '../release/app/agent/pi-context-window.mjs';
 
 const models = [
   { provider: 'google', id: 'gemini-2.5-pro', contextWindow: 1048576 },
@@ -12,18 +15,39 @@ const models = [
 test('Coco provider names use exact catalog capacities', () => {
   for (const model of models) {
     const provider = model.provider === 'google' ? 'gemini' : model.provider;
-    assert.equal(contextWindowForModel(`${provider}/${model.id}`, models), model.contextWindow);
+    assert.equal(
+      contextWindowForModel(`${provider}/${model.id}`, models),
+      model.contextWindow,
+    );
   }
 });
 
 test('unknown models and self-hosted deployments retain the fallback', () => {
-  for (const model of ['hosted_vllm/claude-sonnet-4-6', 'anthropic/unknown', 'unknown', ''])
+  for (const model of [
+    'hosted_vllm/claude-sonnet-4-6',
+    'anthropic/unknown',
+    'unknown',
+    '',
+  ])
     assert.equal(contextWindowForModel(model, models), 500_000);
 });
 
+test('distinguishes catalog capacity from an internal fallback reference', () => {
+  assert.deepEqual(contextWindowInfo('openai/unknown-alias', models), {
+    contextWindow: 500000,
+    contextWindowSource: 'fallback',
+  });
+  assert.deepEqual(contextWindowInfo('openai/gpt-5.3-codex', models), {
+    contextWindow: 400000,
+    contextWindowSource: 'catalog',
+  });
+});
+
 test('ambiguous variants use the smallest valid capacity, including smaller models', () => {
-  const variants = [NaN, 0, -1, 128000, 32000].map(contextWindow => ({
-    provider: 'openai', id: 'test', contextWindow,
+  const variants = [NaN, 0, -1, 128000, 32000].map((contextWindow) => ({
+    provider: 'openai',
+    id: 'test',
+    contextWindow,
   }));
   assert.equal(contextWindowForModel('openai/test', variants), 32000);
 });

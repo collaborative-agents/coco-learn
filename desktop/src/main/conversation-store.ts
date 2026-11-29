@@ -1,3 +1,5 @@
+import { conversationTitle } from '../shared/conversation-title';
+export { deriveConversationTitle } from '../shared/conversation-title';
 import isQuestConversation from '../shared/quest-conversations';
 /**
  * Local, cross-session storage for conversations shown in the chat panel.
@@ -152,30 +154,6 @@ function sameMessage(
   );
 }
 
-export function deriveConversationTitle(
-  problem: string,
-  messages: StoredChatMessage[],
-): string {
-  const normalizedProblem = problem.replace(/\s+/g, ' ').trim();
-  const firstUserMessage =
-    messages.find((message) => message.role === 'user' && message.text.trim())
-      ?.text ?? '';
-  const candidate =
-    normalizedProblem &&
-    normalizedProblem.toLowerCase() !== 'general help session'
-      ? normalizedProblem
-      : firstUserMessage;
-  const cleaned = candidate
-    .replace(/[`#>*_]+/g, '')
-    .replace(/\s+/g, ' ')
-    .trim();
-  if (!cleaned) return 'General help session';
-  if (cleaned.length <= 72) return cleaned;
-  const shortened = cleaned.slice(0, 72);
-  const lastSpace = shortened.lastIndexOf(' ');
-  return `${shortened.slice(0, lastSpace >= 48 ? lastSpace : 72).trim()}…`;
-}
-
 /**
  * Reconcile a renderer snapshot with the transcript already on disk.
  *
@@ -263,13 +241,11 @@ export function readConversations(
               : false,
           ),
         })),
-        title:
-          typeof conversation.title === 'string' && conversation.title.trim()
-            ? conversation.title
-            : deriveConversationTitle(
-                conversation.problem,
-                conversation.messages,
-              ),
+        title: conversationTitle(
+          conversation.problem,
+          conversation.messages,
+          conversation.title,
+        ),
       }))
       .sort((a, b) => b.updatedAt - a.updatedAt);
   } catch {
@@ -373,12 +349,11 @@ export function saveConversation(input: {
     isQuestConversation({ problem: requestedProblem })
       ? { agent101Quest: true }
       : {}),
-    title:
-      (existing?.messages.length ? existing.title : undefined) ||
-      deriveConversationTitle(
-        requestedProblem || existing?.problem || '',
-        messages,
-      ),
+    title: conversationTitle(
+      requestedProblem || existing?.problem || '',
+      existing ? mergeConversationMessages(existing.messages, messages) : messages,
+      existing?.title,
+    ),
     problem: requestedProblem || existing?.problem || '',
     createdAt: existing?.createdAt ?? now,
     updatedAt: now,

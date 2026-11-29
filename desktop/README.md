@@ -218,4 +218,39 @@ workflow and its gateway configuration remain separate.
 
 Open **Settings → Connections** to add, enable, disable, remove, test, or sign in to MCP servers. Coco supports local stdio executables and remote Streamable HTTP servers. Use the form or the `mcpServers` JSON editor, then click **Save connections**.
 
-The context button shows the percentage of the model context window in use. Unknown models use a default window of 500,000 tokens; known catalog models use their reported capacity.
+External MCP tools load on demand through `tool_search`, so enabling a connection
+does not add its entire tool catalog to every model request. Existing connections
+saved with `exposure: "direct"` are upgraded automatically; the built-in browser
+connection remains directly available. Tool execution retains its usual approvals.
+
+The context button shows estimated usage against the model's catalog capacity.
+For unknown models it shows estimated tokens and marks capacity as unknown;
+the runtime's internal 500,000-token fallback is not a verified provider limit.
+Estimates can differ from provider usage, and compaction can reduce history
+before another request. An estimate above 100% is not proof that a provider
+accepted an oversized request.
+
+### Browser and computer use
+
+Normal execution sessions include the bundled Browser and Cua Driver skills,
+alongside the signed-in user's saved skills. Restricted training sessions retain
+their chapter-specific tools.
+
+Browser tasks use the built-in Playwright MCP connection with your signed-in
+Chrome profile. Install the official Playwright Chrome extension, keep Chrome
+running, and approve its connection when the first browser tool opens the
+connection page. The agent uses a dedicated Coco tab group. Browser tool calls
+follow Coco's existing action approvals. To disable this connection, set
+`{"enabled":false}` in `<userData>/pi/browser.json`.
+
+Native desktop tasks use an installed `cua-driver` CLI through the agent's bash
+tool and existing command approvals. See the
+[Cua Driver quickstart](https://cua.ai/docs/cua-driver/quickstart) for installation.
+On macOS, the driver needs Accessibility and Screen Recording permissions.
+The bundled skill checks availability and permissions before interacting.
+
+Tool approval cards also offer **Enable Auto mode**, matching Coco. This approves
+pending and subsequent tool actions for the current run, including browser calls,
+shell commands, and desktop control. It resets when the run ends or you press
+Stop. Folder and file access grants remain separate. **Always allow** continues
+to save eligible command prefixes and file access for the current workspace.

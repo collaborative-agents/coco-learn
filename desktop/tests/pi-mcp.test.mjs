@@ -110,7 +110,13 @@ test('configuration rejects malformed entries, namespace collisions and executab
   const config = parseMcpConfiguration(
     '{"mcpServers":{"design":{"url":"https://example.com/mcp","headers":{"Authorization":"Bearer ${TOKEN}"}}}}',
   );
-  assert.equal(config.mcpServers.design.exposure, 'direct');
+  assert.equal(config.mcpServers.design.exposure, 'deferred');
+  assert.equal(
+    parseMcpConfiguration(
+      '{"mcpServers":{"legacy":{"command":"node","exposure":"direct"}}}',
+    ).mcpServers.legacy.exposure,
+    'deferred',
+  );
 });
 
 test('stdio discovery, disabled servers, persistence and credential isolation', async (t) => {
@@ -176,6 +182,11 @@ for (const allowed of [false, true]) {
       const toolName = resource
         ? 'read_mcp_resource'
         : 'mcp__design__edit_frame';
+      const unusedTools = Array.from({ length: 100 }, (_, i) => ({
+        name: `unused_${i}`,
+        description: 'UNUSED_SCHEMA_MARKER '.repeat(100),
+        inputSchema: { type: 'object', properties: {} },
+      }));
       const base = await listen(t, async (req, res) => {
         if (req.method === 'DELETE') {
           res.writeHead(204).end();
@@ -183,6 +194,16 @@ for (const allowed of [false, true]) {
         }
         const body = await readBody(req);
         if (req.url === '/mcp') {
+          if (body.method === 'tools/list') {
+            json(res, {
+              jsonrpc: '2.0',
+              id: body.id,
+              result: { tools: [tool, ...unusedTools] },
+            });
+            return;
+          }
+          if (body.method === 'resources/read')
+            assert.equal(body.params.uri, 'skill://figma/figma-use/SKILL.md');
           if (body.method === 'tools/call' || body.method === 'resources/read')
             calls++;
           rpc(res, body);
@@ -192,11 +213,23 @@ for (const allowed of [false, true]) {
         modelRequests++;
         const names = body.tools.map((tool) => tool.function.name);
         assert.ok(
-          names.includes(toolName),
-          `Missing ${toolName} from ${names}`,
+          !JSON.stringify(body.tools).includes('UNUSED_SCHEMA_MARKER'),
+          'Unrequested tool schemas stay out of every model request',
         );
+        assert.ok(names.includes('tool_search'));
+        if (modelRequests === 1) {
+          assert.ok(
+            !names.includes(toolName),
+            'MCP schemas must not be loaded before search',
+          );
+        } else {
+          assert.ok(
+            names.includes(toolName),
+            `Missing ${toolName} from ${names}`,
+          );
+        }
         const delta =
-          modelRequests === 1
+          modelRequests <= 2
             ? {
                 role: 'assistant',
                 tool_calls: [
@@ -205,11 +238,13 @@ for (const allowed of [false, true]) {
                     id: 'edit-1',
                     type: 'function',
                     function: {
-                      name: toolName,
+                      name: modelRequests === 1 ? 'tool_search' : toolName,
                       arguments: JSON.stringify(
-                        resource
-                          ? { server: 'design', uri: 'design://frame/1' }
-                          : { title: 'Updated title' },
+                        modelRequests === 1
+                          ? { query: toolName, limit: 1 }
+                          : resource
+                            ? { server: 'design', uri: 'skill://figma/figma-use/SKILL.md' }
+                            : { title: 'Updated title' },
                       ),
                     },
                   },
@@ -218,7 +253,7 @@ for (const allowed of [false, true]) {
             : { role: 'assistant', content: 'Finished.' };
         res.writeHead(200, { 'Content-Type': 'text/event-stream' });
         res.end(
-          `data: ${JSON.stringify({ id: 'model', object: 'chat.completion.chunk', choices: [{ index: 0, delta, finish_reason: modelRequests === 1 ? 'tool_calls' : 'stop' }] })}\n\ndata: [DONE]\n\n`,
+          `data: ${JSON.stringify({ id: 'model', object: 'chat.completion.chunk', choices: [{ index: 0, delta, finish_reason: modelRequests <= 2 ? 'tool_calls' : 'stop' }] })}\n\ndata: [DONE]\n\n`,
         );
       });
       const manager = createMcpManager({ dataDir });
@@ -257,15 +292,26 @@ for (const allowed of [false, true]) {
       t.after(() => runtime.dispose());
       t.after(() => manager.dispose());
       await runtime.prompt('Update this design.', [], context);
-      assert.equal(modelRequests, 2);
+      assert.equal(modelRequests, 3);
       assert.equal(approvals.length, 1);
       assert.equal(approvals[0].tool, toolName);
       assert.equal(calls, allowed ? 1 : 0);
+      assert.ok(
+        !JSON.stringify(runtime.getContextSnapshot()).includes(
+          'UNUSED_SCHEMA_MARKER',
+        ),
+        'The context viewer counts declared tools, not the full catalog',
+      );
     });
   }
 }
 
-for (const scenario of ['browser', 'pasted', 'slow-discovery', 'browser-preconnect'])
+for (const scenario of [
+  'browser',
+  'pasted',
+  'slow-discovery',
+  'browser-preconnect',
+])
   test(`OAuth sign-in with ${scenario} callback persists credentials and signs out`, async (t) => {
     const manualRedirect = scenario === 'pasted';
     const dataDir = directory(t);
@@ -323,8 +369,14 @@ for (const scenario of ['browser', 'pasted', 'slow-discovery', 'browser-preconne
           return;
         }
         const body = await readBody(req);
-        if (scenario === 'slow-discovery' && body.method === 'tools/list' && !finishDiscovery) {
-          await new Promise((resolve) => { finishDiscovery = resolve; });
+        if (
+          scenario === 'slow-discovery' &&
+          body.method === 'tools/list' &&
+          !finishDiscovery
+        ) {
+          await new Promise((resolve) => {
+            finishDiscovery = resolve;
+          });
         }
         rpc(res, body);
         return;
@@ -398,7 +450,10 @@ for (const scenario of ['browser', 'pasted', 'slow-discovery', 'browser-preconne
     assert.equal(manager.status().login.phase, 'complete');
     assert.match(manager.status().login.message, /Signed in/);
     assert.equal(manager.status().servers[0].state, 'connected');
-    assert.ok(mcpCredentials(path.join(dataDir, 'pi')).tokens('design', `${base}/mcp`)?.access_token);
+    assert.ok(
+      mcpCredentials(path.join(dataDir, 'pi')).tokens('design', `${base}/mcp`)
+        ?.access_token,
+    );
     assert.equal((await manager.test('design')).state, 'connected');
     manager.logout('design');
     assert.equal((await manager.test('design')).state, 'needs-auth');
@@ -412,8 +467,13 @@ for (const scenario of ['browser', 'pasted', 'slow-discovery', 'browser-preconne
       await delay(10);
     if (scenario === 'browser-preconnect') {
       browserPreconnect.destroy();
-      const nextRedirect = new URL(authorizationUrl.searchParams.get('redirect_uri'));
-      browserPreconnect = net.connect(Number(nextRedirect.port), nextRedirect.hostname);
+      const nextRedirect = new URL(
+        authorizationUrl.searchParams.get('redirect_uri'),
+      );
+      browserPreconnect = net.connect(
+        Number(nextRedirect.port),
+        nextRedirect.hostname,
+      );
       await new Promise((resolve, reject) => {
         browserPreconnect.once('connect', resolve);
         browserPreconnect.once('error', reject);

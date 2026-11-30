@@ -1,4 +1,5 @@
 import type { IpcMain } from 'electron';
+import registerDesignCourse from './services/design-course';
 import { registerStudyIpc } from './services/study-service';
 import { registerPreAssessmentIpc } from './pre-assessment-store';
 import type { CocoGatewayClient } from './services/gateway-client';
@@ -8,6 +9,7 @@ interface TrainingPanelDependencies {
   root: () => string;
   user: () => string | null;
   authenticated: () => boolean;
+  canSkipPrerequisites: () => boolean;
   gateway: () => CocoGatewayClient | null;
   access: () => { tutoring_allowed: boolean; status: string; hosted_training_enabled?: boolean };
   refreshAccess: () => Promise<void>;
@@ -17,6 +19,7 @@ interface TrainingPanelDependencies {
 
 /** Navigation and IPC wiring for the study Training panel and assessments. */
 export default function registerTrainingPanel(deps: TrainingPanelDependencies) {
+  registerDesignCourse(deps.ipc, deps.root, deps.user, deps.canSkipPrerequisites, deps.gateway);
   registerStudyIpc(deps.ipc, deps.gateway);
   registerPreAssessmentIpc(
     deps.ipc,

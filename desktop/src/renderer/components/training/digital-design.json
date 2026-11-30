@@ -1,0 +1,377 @@
+[
+  {
+    "title": "Meet your video project",
+    "handoff": "Choose one screenshot of something you created with AI in Figma today. We’ll return to your video project tomorrow.",
+    "action": "Choose screenshot",
+    "pages": [
+      {
+        "title": "Welcome to the Coco AI Literacy Upskilling Camp!",
+        "goal": "Over the next week, you’ll explore how AI can work with design tools such as Figma and video editing software. You’ll practice using AI throughout your creative workflow while keeping control of the ideas, decisions, and final result.",
+        "brief": {
+          "title": "Bring Attention Back to Everyday Life",
+          "paragraphs": [
+            "To make the week-long AI literacy upskilling rewarding, we design a challenge for you. In the modern society, apps, ads, and feeds compete for our attention every day. This project invites you to pause and **notice something close to you** — a small object, a familiar ritual, or a fleeting moment that you cherish.",
+            "Show what makes it meaningful to you, and **the goal is to invite viewers to notice something in their own surroundings**. Limit the video length to under one minute.",
+            "We provide some examples for you to understand the challenge but you are more than welcome to come up with your own ideas."
+          ],
+          "links": [
+            {
+              "label": "EAT",
+              "url": "https://vimeo.com/27243869"
+            },
+            {
+              "label": "Seconds of Beauty",
+              "url": "https://vimeo.com/32071937"
+            }
+          ]
+        },
+        "steps": []
+      },
+      {
+        "title": "Explore AI with Figma.",
+        "goal": "You have the whole week to develop your video and we want to make sure you know how to use AI to upgrade your workflow. Today, you’ll start by exploring how AI can help you make edits in Figma. Some of the tedious tasks like drawing repetitive shapes, aligning objects, and making animation can be done by AI now.",
+        "steps": [
+          {
+            "title": "Connect Figma to Coco",
+            "body": [
+              "Go to ",
+              {
+                "label": "Settings → Connections",
+                "destination": "connections"
+              },
+              " in Coco and enable the Figma connection. This lets Coco take action inside Figma. You describe what you want, review the result, and guide the next steps. For an introduction to how connections work, see the ",
+              {
+                "label": "Tool chapter in Agent 101",
+                "destination": "tool"
+              },
+              "."
+            ]
+          },
+          {
+            "title": "Set up your workspace",
+            "body": "Create a new Figma file named `bring-attention-back`. Add an empty frame (a space to draw in), name it `test`, and select it."
+          }
+        ]
+      },
+      {
+        "title": "Test Figma connection",
+        "steps": [
+          {
+            "title": "Ask Coco to create a flower",
+            "body": "With your frame selected, open Coco Chat and enter the request below. Then look in Figma to see whether the flower appears. If something doesn’t work, describe what happened to Coco and ask it to help.",
+            "prompt": "Help me create a flower in the selected frame."
+          },
+          {
+            "title": "Experiment",
+            "body": "Once the connection works, explore what you can create together. Try changing the flower’s colors or style, adding a background, or creating something inspired by an everyday object you cherish."
+          },
+          {
+            "title": "Practice giving feedback",
+            "body": "What do you like? What should change? How could you describe your idea more clearly? Tell Coco what you’d like to try next."
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "title": "Plan your everyday moments",
+    "handoff": "No submission is required today. Have your clips ready and we’ll start editing tomorrow!",
+    "action": "Continue to reflection",
+    "pages": [
+      {
+        "title": "Gather clips for your video.",
+        "goal": "What’s something you cherish that someone else might walk right past? Today you’ll collect moments for your film under one minute and start shaping the story you want to tell.",
+        "steps": [
+          {
+            "title": "Find your moments",
+            "body": "Think about your morning routine, your journey to work, a favourite meal, or a small comfort at home. Look through your phone’s photo library, record something new, or find clips online that you can reuse. Keep the source of any borrowed clips for your credits."
+          },
+          {
+            "title": "Choose at least eight moments",
+            "body": "Pick details that help someone see what this part of your day means to you. If you’d like inspiration, revisit either film from Day 1.",
+            "links": [
+              {
+                "label": "EAT",
+                "url": "https://vimeo.com/27243869"
+              },
+              {
+                "label": "Seconds of Beauty",
+                "url": "https://vimeo.com/32071937"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "title": "Shape the story yourself.",
+        "goal": "Lay out your moments in the order you’d like someone to see them. What should catch their eye first? What feeling would you like them to leave with?",
+        "steps": [
+          {
+            "title": "Make your first sequence",
+            "body": "Write a list or arrange your photos and clips side by side. Choose the order yourself before showing it to Coco. A rough draft is enough **but it is important to do the first draft by yourself to avoid being homogeneous or influenced by AI**."
+          },
+          {
+            "title": "Ask Coco for a second look",
+            "body": "After you have a first draft, it is now a great time to interact with AI to critique your idea, suggest alternative ways to combine your clips or explore different sequences. **Do not forget setting the workspace to the folder containing your clips or including the clips in the chat input.**",
+            "prompt": "Here are my moments in order. What stood out to you? If I moved one clip, how might that change the feeling?"
+          },
+          {
+            "title": "Choose your format",
+            "body": "Will your video be upright (portrait) or wide (landscape)? Use that shape throughout. Decide whether you’d like an opening title, an ending message, or both."
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "title": "Design your opening or ending",
+    "handoff": "Submit your thumbnail. Keep the opening or ending card for Day 7.",
+    "action": "Choose thumbnail",
+    "pages": [
+      {
+        "title": "Design a card for your film.",
+        "goal": "In Figma, make an opening title that draws viewers in or a closing line that leaves them with a thought.",
+        "steps": [
+          {
+            "title": "Set up your frame",
+            "body": "Use the shape you chose yesterday. Make your Figma frame 1920 × 1080 pixels for landscape (wide) or 1080 × 1920 for portrait (upright). Add your title or closing line."
+          },
+          {
+            "title": "Find the feeling you want",
+            "body": "Try a font, a color, and a place for the words on the screen. If you’d like inspiration, ask Coco to show you a variation. Choose the design that feels right for your film."
+          },
+          {
+            "title": "Try a text effect",
+            "body": "Give the words a shadow, an outline, or a gradient that blends two colors. Check how they look against the background. If you want to try animation, describe the movement to Coco and ask for help with the steps."
+          }
+        ]
+      },
+      {
+        "title": "Make your thumbnail.",
+        "goal": "This is the cover image viewers see before they press play.",
+        "steps": [
+          {
+            "title": "Adapt your design",
+            "body": "Save your opening or ending card for the film. Duplicate the frame for your thumbnail. Use a similar font or color, and pick one detail that gives viewers a glimpse of your story."
+          },
+          {
+            "title": "Check it at a small size",
+            "body": "Zoom out in Figma. Can you still read the words and recognize the image? Adjust the text or simplify the background if needed, then export the thumbnail as a PNG."
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "title": "Connect Your Video Editor",
+    "handoff": "No submission is required today. Aim to complete one successful action through Coco in your chosen editing tool so you’re ready for the editing tasks ahead.",
+    "action": "Continue to reflection",
+    "pages": [
+      {
+        "title": "1. Understand the connection",
+        "content": [
+          "On Day 1, you connected Coco to Figma so it could take actions within the app. Similar connections can let AI work with other software.",
+          "Setting up a connection may involve installing a connector, changing settings, or running commands. You don’t need to know every technical step in advance: ask Coco to help you understand what’s needed and guide you through the setup."
+        ],
+        "steps": [],
+        "intro": "Learn how to use AI to help you connect it to other software, then test a simple edit in Adobe Premiere Pro or CapCut.",
+        "brief": {
+          "title": "Bring Attention Back to Everyday Life",
+          "paragraphs": [
+            "During our week-long practice, your goal is to create a less-than-1-minute video about “Bring Attention Back to Everyday Life”.",
+            "Our attention is pulled in countless directions, with apps, ads, and feeds competing for every moment. This task invites you to pause and notice something close to you. Use AI to create a video under one minute about small things or moments in your everyday life that you cherish. Show what makes it meaningful to you, and invite viewers to notice something in their own surroundings.",
+            "You might find the following examples useful but you are more than welcome to do creative things in your own style:"
+          ],
+          "links": [
+            {
+              "label": "EAT",
+              "url": "https://vimeo.com/27243869"
+            },
+            {
+              "label": "Seconds Of Beauty",
+              "url": "https://vimeo.com/32071937"
+            }
+          ]
+        }
+      },
+      {
+        "title": "2. Explore how to connect your editing tool",
+        "content": [
+          "Choose Adobe Premiere Pro or CapCut. Tell Coco which app you want to use and ask it to investigate how to connect. For example:",
+          {
+            "prompt": "I want you to help me edit a video in [app name]. Help me find a way to connect you to it. Explain what the setup involves, what you can do once connected, and which steps I need to complete myself."
+          },
+          "Some software providers offer official ways for AI to access their tools. When they don’t, community developers may build connectors. These projects are starting points for exploring community support for your chosen app:",
+          {
+            "links": [
+              {
+                "label": "Adobe Premiere Pro: Premiere Pro MCP",
+                "url": "https://github.com/leancoderkavy/premiere-pro-mcp"
+              },
+              {
+                "label": "CapCut: CapCut CLI",
+                "url": "https://github.com/renezander030/capcut-cli"
+              }
+            ]
+          },
+          "Share the relevant link with Coco and ask it to read the instructions, check whether the approach fits your setup, and walk you through the process. If an instruction is unfamiliar, ask Coco to explain its purpose before you proceed."
+        ],
+        "steps": []
+      },
+      {
+        "title": "3. Test and troubleshoot",
+        "content": [
+          "Once the setup is complete, ask Coco to import a clip or place it on the timeline. Check the result in your editing app.",
+          "If it doesn’t work, tell Coco what you expected, what actually happened, and any error message you received. Work through the issue together, then repeat the test.",
+          "Once the connection works, try asking Coco to arrange the clips you collected on Day 2 into your planned order."
+        ],
+        "steps": []
+      }
+    ]
+  },
+  {
+    "title": "Choose Your Music",
+    "handoff": "No submission is required today. Have your materials ready—tomorrow, you’ll bring them together in the edit!",
+    "action": "Continue to reflection",
+    "pages": [
+      {
+        "title": "1. Choose your music",
+        "content": [
+          "Listen to a few tracks and choose one that creates the mood you want. Make sure you have permission to use it. Save the creator’s name, source link, licence or permission details, and any required credit.",
+          {
+            "heading": "2. Select a section"
+          },
+          "Choose the section you’d like to use and note its start and end times in the original track. Keep your final video under one minute, including your opening title or ending card."
+        ],
+        "steps": [],
+        "intro": "Choose music that fits your video’s theme and prepare it for tomorrow’s edit.",
+        "brief": {
+          "title": "Bring Attention Back to Everyday Life",
+          "paragraphs": [
+            "During our week-long practice, your goal is to create a less-than-1-minute video about “Bring Attention Back to Everyday Life”.",
+            "Our attention is pulled in countless directions, with apps, ads, and feeds competing for every moment. This task invites you to pause and notice something close to you. Use AI to create a video under one minute about small things or moments in your everyday life that you cherish. Show what makes it meaningful to you, and invite viewers to notice something in their own surroundings.",
+            "You might find the following examples useful but you are more than welcome to do creative things in your own style:"
+          ],
+          "links": [
+            {
+              "label": "EAT",
+              "url": "https://vimeo.com/27243869"
+            },
+            {
+              "label": "Seconds Of Beauty",
+              "url": "https://vimeo.com/32071937"
+            }
+          ]
+        }
+      },
+      {
+        "title": "3. Find moments for transitions",
+        "content": [
+          "Listen for beats, pauses, or changes in the music where you might switch clips. Note these timestamps and where you want the music to end.",
+          "If Coco can access the audio, ask it to suggest transition points. Listen back yourself and decide which ones fit the feeling you want.",
+          {
+            "heading": "4. Organise your materials"
+          },
+          "Put your video clips and music in one folder so they’re ready for editing. Revisit your rough sequence and adjust it if the music suggests a better rhythm."
+        ],
+        "steps": []
+      }
+    ]
+  },
+  {
+    "title": "Let AI Assemble, Then Adjust",
+    "handoff": "Upload a first cut of your video. It doesn’t need to be perfect—we’ll polish it tomorrow!",
+    "action": "Choose first cut",
+    "pages": [
+      {
+        "title": "1. Bring your materials together",
+        "intro": "Use AI to assemble your clips to the music, then review and refine the edit yourself.",
+        "brief": {
+          "title": "Bring Attention Back to Everyday Life",
+          "paragraphs": [
+            "During our week-long practice, your goal is to create a less-than-1-minute video about “Bring Attention Back to Everyday Life”.",
+            "Our attention is pulled in countless directions, with apps, ads, and feeds competing for every moment. This task invites you to pause and notice something close to you. Use AI to create a video under one minute about small things or moments in your everyday life that you cherish. Show what makes it meaningful to you, and invite viewers to notice something in their own surroundings.",
+            "You might find the following examples useful but you are more than welcome to do creative things in your own style:"
+          ],
+          "links": [
+            {
+              "label": "EAT",
+              "url": "https://vimeo.com/27243869"
+            },
+            {
+              "label": "Seconds Of Beauty",
+              "url": "https://vimeo.com/32071937"
+            }
+          ]
+        },
+        "content": [
+          "It’s time to turn your clips, music, and designs into a video! AI can help with the initial assembly, giving you a starting point to shape into your own story.",
+          "Select the folder containing your clips and music as your workspace.",
+          {
+            "heading": "2. Create a first cut"
+          },
+          "Ask Coco to build an editable sequence using the order and music timestamps you prepared. For example:",
+          {
+            "prompt": "Build an editable sequence from these files, following this clip order: [your sequence]. Use the music from [start time] to [end time] and align key cuts to these beat timestamps: [timestamps]. Leave [xx seconds] for my opening title or ending card. Keep the full video under one minute."
+          }
+        ],
+        "steps": []
+      },
+      {
+        "title": "3. Watch and refine",
+        "content": [
+          "Watch the video from beginning to end. Does the pacing feel right? Do the cuts work with the music? Does each moment have enough time to register?",
+          "Adjust the details yourself or ask Coco to help with specific changes, such as trimming a clip, adding a transition, or adjusting the audio. **Let AI help with the technical steps while you guide the creative decisions.**"
+        ],
+        "steps": []
+      }
+    ]
+  },
+  {
+    "title": "Finish and Share",
+    "handoff": "Upload your final MP4, title, and description, along with any required credits.",
+    "action": "Choose final film",
+    "pages": [
+      {
+        "title": "1. Pick up where you left off",
+        "intro": "Polish your video’s pacing, music, and visual details, then share your final creation.",
+        "brief": {
+          "title": "Bring Attention Back to Everyday Life",
+          "paragraphs": [
+            "During our week-long practice, your goal is to create a less-than-1-minute video about “Bring Attention Back to Everyday Life”.",
+            "Our attention is pulled in countless directions, with apps, ads, and feeds competing for every moment. This task invites you to pause and notice something close to you. Use AI to create a video under one minute about small things or moments in your everyday life that you cherish. Show what makes it meaningful to you, and invite viewers to notice something in their own surroundings.",
+            "You might find the following examples useful but you are more than welcome to do creative things in your own style:"
+          ],
+          "links": [
+            {
+              "label": "EAT",
+              "url": "https://vimeo.com/27243869"
+            },
+            {
+              "label": "Seconds Of Beauty",
+              "url": "https://vimeo.com/32071937"
+            }
+          ]
+        },
+        "content": [
+          "Continue your previous chat with Coco. **If you start a new chat, tell Coco which workspace folder and video editing project files to use.**",
+          {
+            "heading": "2. Refine your video"
+          },
+          "Watch the full video. Adjust any awkward cuts, fine-tune the music’s start and end, and check that the pacing supports the feeling you want to convey.",
+          "Add text, effects, or animation where they help express your idea. Ask Coco to help with the technical steps, giving you more time to explore different options and decide what works best."
+        ],
+        "steps": []
+      },
+      {
+        "title": "3. Prepare your final submission",
+        "content": [
+          "Make sure your video is under one minute, then export it as an MP4.",
+          "Give it a title and write a 40–80-word description explaining what you chose to highlight and why it matters to you. Include any required credits for music or other materials you used.",
+          "Your submission will only be reviewed by the research team and will never be made public without your permission."
+        ],
+        "steps": []
+      }
+    ]
+  }
+]

@@ -55,11 +55,11 @@ export function parseMcpConfiguration(text) {
         `${name}: use OAuth or an Authorization header instead of Pi provider credentials.`,
       );
     if (
-      (config.exposure && config.exposure !== 'direct') ||
+      (config.exposure && !['direct', 'deferred'].includes(config.exposure)) ||
       config.toolExposure
     )
       throw new Error(
-        `${name}: Coco currently supports direct tool exposure only.`,
+        `${name}: Coco uses on-demand tool discovery; per-tool exposure overrides are unsupported.`,
       );
     Object.defineProperty(servers, name, {
       value: {
@@ -73,7 +73,10 @@ export function parseMcpConfiguration(text) {
         // Electron's dev launcher preloads ts-node through NODE_OPTIONS. A local
         // server runs outside Coco's module tree and cannot resolve that preload.
         ...(config.command ? { env: { NODE_OPTIONS: '', ...config.env } } : {}),
-        exposure: 'direct',
+        // Earlier Coco versions saved exposure:direct for every connection.
+        // Upgrade those configurations too; a large tool catalog must not be
+        // injected into every request. Browser tools are configured separately.
+        exposure: 'deferred',
       },
       enumerable: true,
     });

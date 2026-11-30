@@ -23,6 +23,7 @@ import registerToolExploration from './tool-exploration';
 import trackAgent101 from './agent101-tracking';
 
 interface Agent101Dependencies {
+  assetsRoot?: string;
   ipc: IpcMain;
   root: () => string;
   currentUser: () => string | null;
@@ -257,6 +258,7 @@ export default function createAgent101Controller(deps: Agent101Dependencies) {
     }
   >();
   const workflowTraining = registerWorkflowTraining({
+    assetsRoot: deps.assetsRoot,
     ipc: chapterIpc,
     root: deps.root,
     currentUser: deps.currentUser,

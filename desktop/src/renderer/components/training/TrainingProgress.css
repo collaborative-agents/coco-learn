@@ -144,3 +144,5 @@
     display: none;
   }
 }
+
+.training-milestones--days { grid-template-columns: 1fr; min-width: 230px; }

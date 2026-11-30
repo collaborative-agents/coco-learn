@@ -14,14 +14,20 @@ export const GEMINI_TUTOR_MODEL = {
 };
 
 export const DEFAULT_TUTOR_MODEL = {
-  id: 'deepseek-v4-pro',
-  label: 'DeepSeek V4 Pro',
-  provider: 'deepseek-ai' as const,
-  model: 'deepseek-ai/deepseek-v4-pro',
+  id: 'gpt-5.6-sol',
+  label: 'GPT-5.6 Sol',
+  provider: 'openai' as const,
+  model: 'openai/gpt-5.6-sol',
 };
 
 export const TUTOR_MODEL_PRESETS = [
   DEFAULT_TUTOR_MODEL,
+  {
+    id: 'deepseek-v4-pro',
+    label: 'DeepSeek V4 Pro',
+    provider: 'deepseek-ai' as const,
+    model: 'deepseek-ai/deepseek-v4-pro',
+  },
   {
     id: 'deepseek-v4.1-flash-1017',
     label: 'DeepSeek V4.1 Flash',
@@ -29,12 +35,6 @@ export const TUTOR_MODEL_PRESETS = [
     model: 'deepseek-ai/deepseek-v4.1-flash-1017',
   },
   GEMINI_TUTOR_MODEL,
-  {
-    id: 'gpt-5.6-sol',
-    label: 'GPT-5.6 Sol',
-    provider: 'openai' as const,
-    model: 'openai/gpt-5.6-sol',
-  },
   {
     id: 'gpt-5.6-terra',
     label: 'GPT-5.6 Terra',

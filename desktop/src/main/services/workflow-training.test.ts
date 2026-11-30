@@ -26,11 +26,12 @@ const draft = {
     { name: 'template.md', content: '# Update\n## Decisions\n## Action items' },
   ],
 };
-function setup() {
+function setup(assetsRoot?: string) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'workflow-quest-'));
   let user = 'alice';
   const handlers: Record<string, (...args: any[]) => any> = {};
   const options = {
+    assetsRoot,
     ipc: {
       handle: (name: string, handler: any) => {
         handlers[name] = handler;
@@ -56,6 +57,25 @@ function setup() {
     },
   };
 }
+test('lists bundled skills in the picker and reveals their actual asset folders', async () => {
+  const assetsRoot = path.resolve(__dirname, '../../../assets');
+  const t = setup(assetsRoot);
+  try {
+    const skills = t.call('curated-skills-list');
+    expect(skills.map((skill: { name: string }) => skill.name)).toEqual(['browser', 'connect-mcp', 'cua-driver']);
+    for (const skill of skills) {
+      expect(skill.description).toBeTruthy();
+      expect(skill.instructions).toBeTruthy();
+      await t.call('curated-skills-reveal', skill.id);
+      expect(t.options.reveal).toHaveBeenLastCalledWith(path.join(assetsRoot, 'skills', skill.name));
+    }
+    t.setUser('bob');
+    expect(t.call('curated-skills-list')).toEqual(skills);
+    expect(t.service.runtimeSkills('bob').paths).toEqual([]);
+  } finally {
+    fs.rmSync(t.root, { recursive: true, force: true });
+  }
+});
 test('requires a tested current version, saves a complete package, resumes, and isolates accounts', async () => {
   const t = setup();
   try {

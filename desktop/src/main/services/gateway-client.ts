@@ -415,11 +415,23 @@ export class CocoGatewayClient {
     return this.authRequest(path, method, body, timeoutMs);
   }
 
+  async submitDesignWork(
+    day: number,
+    submission: string,
+    filename: string,
+    media?: Blob,
+  ) {
+    if (!this.authToken) throw new Error('Please sign in to submit your work.');
+    const route = `/api/study/design/days/${day}/submission/${submission}?filename=${encodeURIComponent(filename)}`;
+    return this.authRequest(route, 'PUT', undefined, 10 * 60 * 1000, media);
+  }
+
   private async authRequest(
     path: string,
-    method: 'GET' | 'POST' | 'PATCH',
+    method: 'GET' | 'POST' | 'PATCH' | 'PUT',
     body?: object,
     timeoutMs = 15000,
+    media?: Blob,
   ): Promise<Record<string, unknown>> {
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), timeoutMs);
@@ -428,18 +440,20 @@ export class CocoGatewayClient {
         method,
         signal: controller.signal,
         headers: {
-          'Content-Type': 'application/json',
+          'Content-Type':
+            method === 'PUT' ? 'application/octet-stream' : 'application/json',
           ...(this.authToken
             ? { Authorization: `Bearer ${this.authToken}` }
             : {}),
         },
-        ...(body ? { body: JSON.stringify(body) } : {}),
+        body: media ?? (body ? JSON.stringify(body) : undefined),
       }).catch((error: unknown) => {
         const host = new URL(this.gatewayUrl).origin;
         const cause = (error as { cause?: { code?: unknown } } | null)?.cause;
-        const code = typeof cause?.code === 'string' && /^[A-Z0-9_]+$/.test(cause.code)
-          ? ` (${cause.code})`
-          : '';
+        const code =
+          typeof cause?.code === 'string' && /^[A-Z0-9_]+$/.test(cause.code)
+            ? ` (${cause.code})`
+            : '';
         const message = controller.signal.aborted
           ? `The Coco backend at ${host} took too long to respond. Please try again.`
           : `Could not connect to the Coco backend at ${host}${code}. Check your connection, VPN, and configured gateway URL, then try again.`;

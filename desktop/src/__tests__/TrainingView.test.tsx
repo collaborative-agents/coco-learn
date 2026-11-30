@@ -92,6 +92,7 @@ beforeEach(() => {
   };
   invoke = jest.fn(async (channel, ...args) => {
     if (channel === 'study-me') return me;
+    if (channel === 'design-course-state') return { enrolled: false, generalSelected: true, completed: [] };
     if (channel === 'study-task-submission') return null;
     if (channel === 'study-task-materials')
       return {
@@ -1432,4 +1433,90 @@ it('cancels the flow reminder when the Tool page is closed or hidden', async () 
   } finally {
     jest.useRealTimers();
   }
+});
+
+it('opens the design workshop with a code and shows a day that needs no upload', async () => {
+  me.role = 'admin';
+  const original = invoke.getMockImplementation()!;
+  invoke.mockImplementation((channel, ...args) => {
+    if (channel === 'design-course-state') return Promise.resolve({ enrolled: false, completed: [] });
+    if (channel === 'design-course-join') return Promise.resolve({ enrolled: true, completed: [1] });
+    if (channel === 'design-course-finish') return Promise.resolve({ enrolled: true, completed: [1], pending: [2] });
+    if (channel === 'design-course-reflect') return Promise.resolve({ enrolled: true, completed: [1, 2] });
+    return original(channel, ...args);
+  });
+  render(<TrainingView />);
+  expect(screen.queryByRole('region', { name: 'Learning progress' })).toBeNull();
+  expect(screen.queryByRole('heading', { name: 'Side Quest: Agent 101' })).toBeNull();
+  fireEvent.change(screen.getByLabelText(/Code from your facilitator/), { target: { value: 'design' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Join' }));
+  const enterStudentMode = await screen.findByRole('button', { name: 'Student mode' });
+  expect(screen.getByRole('button', { name: /Day 7 —/ })).toBeEnabled();
+  fireEvent.click(enterStudentMode);
+  expect(await screen.findByRole('button', { name: 'Exit student mode' })).toBeVisible();
+  expect(screen.getByRole('button', { name: /Day 3 —/ })).toBeDisabled();
+  fireEvent.click(await screen.findByRole('button', { name: /Day 2 — Plan/ }));
+  expect(await screen.findByRole('dialog', { name: /Day 2 — Plan/ })).toBeVisible();
+  expect(screen.queryByRole('button', { name: 'Start check-in' })).toBeNull();
+  const reminder = screen.getByText('Bring Attention Back to Everyday Life', { selector: 'summary' });
+  expect(reminder.closest('details')).not.toHaveAttribute('open');
+  fireEvent.click(reminder);
+  expect(within(reminder.closest('details')!).getByRole('link', { name: 'Seconds of Beauty' })).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: 'Next page' }));
+  expect(screen.getByText(/but it is important to do the first draft by yourself/, { selector: 'strong' })).toBeVisible();
+  expect(screen.getByText(/Choose the order yourself before showing it to Coco/)).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: 'Continue to reflection' }));
+  const survey = await screen.findByRole('dialog', { name: 'Tell us about your practice' });
+  fireEvent.click(within(survey).getByRole('button', { name: 'Close task details' }));
+  expect(screen.getByRole('button', { name: /Day 3 —/ })).toBeDisabled();
+  fireEvent.click(screen.getByRole('button', { name: /Day 2 — Plan/ }));
+  const resumed = await screen.findByRole('dialog', { name: 'Tell us about your practice' });
+  within(resumed).getAllByRole('radio').forEach((rating, index) => {
+    if (index % 5 === 0) fireEvent.click(rating);
+  });
+  fireEvent.click(within(resumed).getByRole('button', { name: 'Next' }));
+  answerConversation(resumed, i => 'Answer ' + i);
+  fireEvent.click(await screen.findByRole('button', { name: 'Back to timeline' }));
+  expect(await screen.findByRole('button', { name: /Day 2 — Plan.*Complete/ })).toBeEnabled();
+  expect(screen.getByRole('button', { name: /Day 3 —/ })).toBeEnabled();
+  expect(screen.getByRole('button', { name: /Day 4 —/ })).toBeDisabled();
+  fireEvent.click(screen.getByRole('button', { name: /Day 2 — Plan.*Complete/ }));
+  const completed = within(screen.getByRole('dialog', { name: /Day 2 — Plan/ }));
+  expect(completed.getByText('Completed').closest('header')).toContainElement(completed.getByRole('button', { name: 'Close task details' }));
+  fireEvent.click(completed.getByRole('button', { name: 'Next page' }));
+  expect(completed.queryByText('Bring Attention Back to Everyday Life', { selector: 'summary' })).toBeNull();
+  expect(completed.queryByRole('region', { name: 'Submit your work' })).toBeNull();
+  expect(invoke).toHaveBeenCalledWith('design-course-finish', 2, '');
+});
+
+it('walks through the film brief before asking for the Day 1 screenshot', async () => {
+  const original = invoke.getMockImplementation()!;
+  invoke.mockImplementation((channel, ...args) => channel === 'design-course-state'
+    ? Promise.resolve({ enrolled: true, completed: [] })
+    : original(channel, ...args));
+  const onOpenConnections = jest.fn();
+  render(<TrainingView onOpenConnections={onOpenConnections} />);
+  fireEvent.click(await screen.findByRole('button', { name: /Day 1 — Meet your video project/ }));
+  let lesson = within(screen.getByRole('dialog', { name: /Day 1 —/ }));
+  expect(lesson.getByRole('heading', { name: 'Bring Attention Back to Everyday Life' })).toBeVisible();
+  expect(lesson.queryByRole('button', { name: 'Choose screenshot' })).toBeNull();
+  expect(within(lesson.getByRole('region', { name: 'Film project brief' })).getByRole('link', { name: 'Seconds of Beauty' })).toBeVisible();
+  fireEvent.click(lesson.getByRole('button', { name: /^Next/ }));
+  fireEvent.click(lesson.getByRole('button', { name: 'Previous page' }));
+  expect(lesson.getByText('Welcome to the Coco AI Literacy Upskilling Camp!', { selector: 'strong' }).closest('p')).toHaveFocus();
+  expect(lesson.getByRole('region', { name: 'Film project brief' })).toBeVisible();
+  expect(lesson.queryByText(/Page \d of \d/)).toBeNull();
+  fireEvent.click(lesson.getByRole('button', { name: /^Next/ }));
+  fireEvent.click(lesson.getByRole('button', { name: 'Settings → Connections' }));
+  expect(onOpenConnections).toHaveBeenCalled();
+  fireEvent.click(lesson.getByRole('button', { name: 'Tool chapter in Agent 101' }));
+  const tool = await screen.findByRole('dialog', { name: 'Chapter 1 · Tool' });
+  fireEvent.click(within(tool).getByRole('button', { name: 'Close task details' }));
+  lesson = within(screen.getByRole('dialog', { name: /Day 1 —/ }));
+  expect(lesson.getByRole('heading', { name: 'Connect Figma to Coco' })).toBeVisible();
+  fireEvent.click(lesson.getByRole('button', { name: /^Next/ }));
+  expect(lesson.getByText('Test Figma connection', { selector: 'strong' })).toBeVisible();
+  expect(within(lesson.getByRole('region', { name: 'Submit your work' })).getByRole('button', { name: 'Choose screenshot' })).toBeEnabled();
+  fireEvent.click(lesson.getByRole('button', { name: 'Close task details' }));
+  expect(screen.getByRole('button', { name: /Day 2 — Plan/ })).toBeDisabled();
 });

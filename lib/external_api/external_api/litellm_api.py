@@ -105,7 +105,14 @@ def get_litellm_completion(
         kwargs["stream_options"] = {"include_usage": True}
     if tools is not None:
         kwargs["tools"] = tools
-    if tool_choice is not None:
+    # LiteLLM's GPT-5 capability table can lag router model aliases (e.g.
+    # gpt-5.6-sol), rejecting tool_choice before sending a request. With tools
+    # present, OpenAI defaults to auto; omit that redundant value so it also
+    # works when the hosted router performs its own LiteLLM validation.
+    # Preserve explicit none/required/named-tool choices.
+    if tool_choice is not None and not (
+        model_name.startswith("gpt-5") and tool_choice == "auto"
+    ):
         kwargs["tool_choice"] = tool_choice
 
     # When configured, send the same OpenAI-compatible payload through the

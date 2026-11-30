@@ -11,14 +11,16 @@ const categories = [
 type Category = (typeof categories)[number]['id'];
 
 export default function SettingsPanel({
+  initialCategory = 'general',
   sections,
 }: {
+  initialCategory?: Category;
   sections: Record<Exclude<Category, 'usage' | 'connections'>, ReactNode> & {
     usage?: ReactNode;
     connections?: ReactNode;
   };
 }) {
-  const [active, setActive] = useState<Category>('general');
+  const [active, setActive] = useState<Category>(initialCategory);
   const visibleCategories = categories.filter(
     ({ id }) => (id !== 'usage' && id !== 'connections') || sections[id],
   );

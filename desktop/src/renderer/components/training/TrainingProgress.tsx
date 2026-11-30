@@ -50,7 +50,8 @@ export default function TrainingProgress({
 }) {
   const completed = steps.filter((step) => step.complete).length;
   const current = steps.find((step) => !step.complete && step.available)?.id;
-  const groups = [
+  const daysOnly = steps.every(step => step.id.startsWith('day-'));
+  const groups = daysOnly ? [{ label: '7-day training', training: true, steps }] : [
     { label: 'Start check-in', training: false, steps: steps.slice(0, 1) },
     { label: '7-day training', training: true, steps: steps.slice(1, 8) },
     { label: 'Final check-in', training: false, steps: steps.slice(8, 9) },
@@ -78,7 +79,7 @@ export default function TrainingProgress({
         </div>
       </div>
       <div className="training-progress-scroll">
-        <div className="training-milestones">
+        <div className={daysOnly ? "training-milestones training-milestones--days" : "training-milestones"}>
           {groups.map((group) => (
             <div
               className={`training-milestone-group training-milestone-group--${group.training ? 'training' : 'assessment'}`}
@@ -118,7 +119,7 @@ export default function TrainingProgress({
         </div>
       </div>
       <p className="training-progress-hint">
-        {preview
+        {daysOnly ? 'Select a day to open its task.' : preview
           ? 'Your learning path: a start check-in, seven practice tasks, a final check-in, and a follow-up.'
           : 'Book icons mark training tasks; clipboard icons mark assessments. Select an available step to continue. Grey steps unlock as you progress.'}
       </p>

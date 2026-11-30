@@ -2,6 +2,7 @@ import { useContext, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type {
   AgentContextSnapshot,
+  AgentContextUsage,
   ContextCategory,
 } from '../../../shared/agent-context';
 import { S } from './styles';
@@ -115,25 +116,33 @@ export default function ContextViewer({
   sending?: boolean;
   sessionId: string | null;
 }) {
-  const [percent, setPercent] = useState<number | null>(null);
+  const [usage, setUsage] = useState<AgentContextUsage | null>(null);
+  const unknownCapacity = usage?.contextWindowSource === 'fallback';
+  const percent =
+    !unknownCapacity &&
+    usage &&
+    typeof usage.tokens === 'number' &&
+    Number.isFinite(usage.tokens) &&
+    usage.contextWindow > 0
+      ? (100 * usage.tokens) / usage.contextWindow
+      : null;
+  const tokenLabel =
+    usage?.tokens != null ? `≈ ${number(usage.tokens)} tokens` : null;
+  const estimateLabel = usage?.estimated ? '≈ ' : '';
   useEffect(() => {
+    setUsage(null);
     if (!sessionId) return;
     let active = true;
     let timer: ReturnType<typeof setTimeout>;
     async function refresh() {
       try {
-        const usage = await window.electron?.ipcRenderer.invoke(
+        const result = await window.electron?.ipcRenderer.invoke(
           'get-agent-context-usage',
           sessionId,
         );
-        if (active)
-          setPercent(
-            Number.isFinite(usage?.tokens) && usage.contextWindow > 0
-              ? (100 * usage.tokens) / usage.contextWindow
-              : null,
-          );
+        if (active) setUsage(result ?? null);
       } catch {
-        if (active) setPercent(null);
+        if (active) setUsage(null);
       } finally {
         if (active && sending) timer = setTimeout(refresh, 3000);
       }
@@ -182,9 +191,11 @@ export default function ContextViewer({
     <>
       <ActionTooltip
         label={
-          percent == null
-            ? 'View conversation context'
-            : `${Math.round(percent)}% of context window used`
+          unknownCapacity
+            ? 'Estimated context tokens; model capacity is unknown'
+            : percent == null
+              ? 'View conversation context'
+              : `${estimateLabel}${Math.round(percent)}% of configured context capacity; usage may differ from the provider`
         }
       >
         <button
@@ -192,9 +203,11 @@ export default function ContextViewer({
           type="button"
           className="chat-composer-context"
           aria-label={
-            percent == null
-              ? 'Context'
-              : `Context, ${Math.round(percent)}% used`
+            unknownCapacity && tokenLabel
+              ? `Context, ${tokenLabel}, model capacity unknown`
+              : percent == null
+                ? 'Context'
+                : `Context, ${estimateLabel}${Math.round(percent)}% used`
           }
           style={{
             ...S.finishTaskBtn,
@@ -204,7 +217,9 @@ export default function ContextViewer({
           onClick={() => (canInspect ? setOpen(true) : setShowHint(true))}
           aria-haspopup="dialog"
         >
-          {percent != null ? (
+          {unknownCapacity && tokenLabel ? (
+            <span className="composer-context-reading">{tokenLabel}</span>
+          ) : percent != null ? (
             <span
               className="composer-context-reading"
               data-level={
@@ -237,6 +252,7 @@ export default function ContextViewer({
                   transform="rotate(-90 8 8)"
                 />
               </svg>
+              {estimateLabel}
               {Math.round(percent)}%
             </span>
           ) : (

@@ -223,6 +223,9 @@ test('pi executes built-in and Coco tools, resumes its session, and aborts', asy
     assert.ok(inspected.estimatedTokens > 0);
     assert.ok(inspected.categories.length > 0);
     assert.equal(inspected.reported.contextWindow, 500000);
+    assert.equal(inspected.reported.contextWindowSource, 'fallback');
+    assert.equal(inspected.reported.estimated, true);
+    assert.equal(runtime.getContextUsage().contextWindowSource, 'fallback');
     assert.match(JSON.stringify(inspected), /Create the file/);
     assert.equal(
       requestCount,

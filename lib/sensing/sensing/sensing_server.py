@@ -684,9 +684,14 @@ async def _observer_ticker(interval_seconds: float) -> None:
         f"Observer ticker started (interval={interval_seconds}s, "
         f"activity_window={activity_window}s)"
     )
+    clock = asyncio.get_running_loop().time
+    next_tick = clock() + interval_seconds
     while True:
         try:
-            await asyncio.sleep(interval_seconds)
+            await asyncio.sleep(max(0.0, next_tick - clock()))
+            # Measure from this capture so inference time counts toward the
+            # interval. An overrun starts one fresh tick without replaying missed ticks.
+            next_tick = clock() + interval_seconds
             if screen is None:
                 continue
             ai_proc = _get_ai_processor()

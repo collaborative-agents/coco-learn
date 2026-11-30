@@ -8,10 +8,10 @@ import { loadPiRuntime } from './pi-runtime-loader';
 import type { AgentActivity } from '../../shared/agent-execution';
 
 jest.mock('electron', () => ({
-  app: { getPath: () => '/tmp/coco-test', getAppPath: () => '/app' },
+  app: { getPath: () => '/tmp/coco-test', getAppPath: () => path.resolve(__dirname, '../../..') },
 }));
 jest.mock('./pi-runtime-loader', () => ({ loadPiRuntime: jest.fn() }));
-let decision: boolean | null;
+let decision: boolean | 'auto' | null;
 let approvalCount: number;
 let permissionId: string;
 let directory: string;
@@ -80,11 +80,11 @@ afterEach(async () => {
   fs.rmSync(directory, { recursive: true, force: true });
   jest.restoreAllMocks();
 });
-function run(requestId = 'request', game = false) {
+function run(requestId = 'request', game = false, sessionId = 'session') {
   return harness.run({
     requestId,
     ...(game ? { training: { tools: 'game' as const, instructions: 'Edit this game only.', persist: true } } : {}),
-    sessionId: 'session',
+    sessionId,
     directory,
     tutorUrl: 'http://localhost',
     token: 'test',
@@ -114,6 +114,29 @@ function run(requestId = 'request', game = false) {
     },
   });
 }
+
+test('loads bundled browser and computer skills only for unrestricted execution', async () => {
+  const createRuntime = jest.fn(async () => ({
+    subscribe: () => () => {},
+    dispose() {},
+    abort: async () => {},
+    setHistoryLength() {},
+    prompt: async () => {},
+  }));
+  jest.mocked(loadPiRuntime).mockResolvedValue({ createRuntime });
+  await run();
+  expect(createRuntime).toHaveBeenLastCalledWith(expect.objectContaining({
+    skillPaths: [
+      path.resolve(__dirname, '../../../assets/skills/browser'),
+      path.resolve(__dirname, '../../../assets/skills/connect-mcp'),
+      path.resolve(__dirname, '../../../assets/skills/cua-driver'),
+    ],
+  }));
+  await run('game-request', true);
+  expect(createRuntime).toHaveBeenLastCalledWith(expect.objectContaining({
+    skillPaths: [],
+  }));
+});
 
 test('a greeting completes without a workspace prompt or grant; a later file call asks', async () => {
   await run();
@@ -175,6 +198,22 @@ test('saved workspace grants survive runtime disposal and a fresh store', async 
   await harness.revokeWorkspaceAccess(directory);
   await run('after-revoke');
   expect(approvalCount).toBe(2);
+});
+
+test('Auto mode carries across messages but does not grant folder access or apply to another chat', async () => {
+  actionCall = true;
+  decision = 'auto';
+  await run('first');
+  expect(approvalCount).toBe(1);
+  decision = false;
+  await run('second');
+  expect(approvalCount).toBe(1);
+  fileCalls = 1;
+  await expect(run('folder')).rejects.toThrow('Permission denied');
+  expect(approvalCount).toBe(2);
+  fileCalls = 0;
+  await expect(run('third', false, 'another-chat')).rejects.toThrow('Permission denied');
+  expect(approvalCount).toBe(3);
 });
 
 test('commands use their action approval without a redundant workspace prompt', async () => {

@@ -2,11 +2,71 @@ import '@testing-library/jest-dom';
 import { fireEvent, render, screen } from '@testing-library/react';
 import ContextViewer from './ContextViewer';
 import ContextViewerAccess from './ContextViewerAccess';
+import ContextComposition from './ContextComposition';
 
 beforeEach(() => {
   HTMLDialogElement.prototype.showModal = function showModal() {
     this.setAttribute('open', '');
   };
+});
+
+test('shows estimated tokens instead of a percentage when capacity is unknown', async () => {
+  const invoke = jest.fn().mockResolvedValue({
+    tokens: 600000,
+    contextWindow: 500000,
+    contextWindowSource: 'fallback',
+    estimated: true,
+  });
+  (window as any).electron = { ipcRenderer: { invoke } };
+  render(<ContextViewer sessionId="router-alias" />);
+  expect(
+    await screen.findByRole('button', { name: /model capacity unknown/ }),
+  ).toHaveTextContent('≈ 600,000 tokens');
+  expect(screen.queryByText('120%')).not.toBeInTheDocument();
+});
+
+test('explains estimated usage above a known configured capacity', () => {
+  render(
+    <ContextComposition
+      snapshot={{
+        computedAt: '',
+        estimatedTokens: 600000,
+        categories: [],
+        reported: {
+          tokens: 600000,
+          contextWindow: 500000,
+          contextWindowSource: 'catalog',
+          estimated: true,
+        },
+      }}
+    />,
+  );
+  expect(screen.getByText(/≈ 600,000 tokens/)).toBeInTheDocument();
+  expect(
+    screen.getByText(
+      /does not confirm that the provider's context limit was exceeded/,
+    ),
+  ).toBeInTheDocument();
+});
+
+test('never labels the fallback reference as model capacity in the detailed view', () => {
+  render(
+    <ContextComposition
+      snapshot={{
+        computedAt: '',
+        estimatedTokens: 600000,
+        categories: [],
+        reported: {
+          tokens: 600000,
+          contextWindow: 500000,
+          contextWindowSource: 'fallback',
+          estimated: true,
+        },
+      }}
+    />,
+  );
+  expect(screen.getByText(/Model capacity unknown/)).toBeInTheDocument();
+  expect(screen.queryByText(/120.0%/)).not.toBeInTheDocument();
 });
 
 test('opens session-scoped analysis on demand and restores focus on close', async () => {

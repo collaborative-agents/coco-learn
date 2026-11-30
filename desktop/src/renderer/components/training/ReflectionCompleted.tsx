@@ -5,10 +5,12 @@ import './ReflectionCompleted.css';
 export default function ReflectionCompleted({
   day = 0,
   assessment = false,
+  localWorkshop = false,
   onClose,
 }: {
   day?: number;
   assessment?: boolean;
+  localWorkshop?: boolean;
   onClose: () => void;
 }) {
   return (
@@ -30,10 +32,16 @@ export default function ReflectionCompleted({
         <p>
           {assessment
             ? 'Your answer sheet, activity report, and reflection have been submitted.'
-            : `You completed Day ${day}. Your reflection has been submitted.`}
+            : localWorkshop
+              ? `You completed Day ${day}. Your work and reflection have been submitted.`
+              : `You completed Day ${day}. Your reflection has been submitted.`}
         </p>
         <button type="button" className="training-primary" onClick={onClose}>
-          {assessment ? 'View submission' : 'Back to camp'}
+          {assessment
+            ? 'View submission'
+            : localWorkshop
+              ? 'Back to timeline'
+              : 'Back to camp'}
         </button>
       </div>
     </TrainingDialog>

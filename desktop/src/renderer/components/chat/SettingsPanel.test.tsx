@@ -47,3 +47,9 @@ test('only offers Usage when available and falls back if access changes', () => 
     screen.getByRole('region', { name: 'General settings' }),
   ).toBeVisible();
 });
+
+test('opens directly to Connections when entered from a lesson', () => {
+  render(<SettingsPanel initialCategory="connections" sections={{ ...sections, connections: <p>Figma</p> }} />);
+  expect(screen.getByRole('button', { name: 'Connections' })).toHaveAttribute('aria-current', 'page');
+  expect(screen.getByRole('region', { name: 'Connections settings' })).toBeVisible();
+});

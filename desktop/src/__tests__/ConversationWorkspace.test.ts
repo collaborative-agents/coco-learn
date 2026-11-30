@@ -11,6 +11,20 @@ import {
 
 jest.mock('electron', () => ({ app: { getPath: jest.fn() } }));
 
+it('upgrades a draft title after a seeded greeting and preserves it on later turns', () => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'coco-title-'));
+  (app.getPath as jest.Mock).mockReturnValue(directory);
+  try {
+    saveConversation({ sessionId: 'draft', problem: 'General help session', messages: [{ role: 'tutor', text: 'How can I help?' }] });
+    saveConversation({ sessionId: 'draft', messages: [{ role: 'user', text: 'Review my pull request' }] });
+    expect(readConversations()[0].title).toBe('Review my pull request');
+    saveConversation({ sessionId: 'draft', messages: [{ role: 'user', text: 'Focus on the tests' }] });
+    expect(readConversations()[0].title).toBe('Review my pull request');
+  } finally {
+    fs.rmSync(directory, { recursive: true, force: true });
+  }
+});
+
 it('keeps empty chat tabs resumable without overwriting a seeded side quest', () => {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'coco-tabs-'));
   (app.getPath as jest.Mock).mockReturnValue(directory);

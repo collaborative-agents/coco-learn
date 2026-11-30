@@ -73,10 +73,10 @@ describe('model configuration', () => {
       'anthropic/claude-sonnet-4-6',
     );
     expect(ROUTER_MANAGED_MODEL_CONFIGURATION.tutors[0].model).toBe(
-      'deepseek-ai/deepseek-v4-pro',
+      'openai/gpt-5.6-sol',
     );
     expect(ROUTER_MANAGED_MODEL_CONFIGURATION.defaultTutorId).toBe(
-      'deepseek-v4-pro',
+      'gpt-5.6-sol',
     );
   });
 
@@ -95,7 +95,7 @@ describe('model configuration', () => {
         defaultTutorId: 'saved-flash',
       }),
     );
-    expect(normalized.defaultTutorId).toBe('deepseek-v4-pro');
+    expect(normalized.defaultTutorId).toBe('gpt-5.6-sol');
     expect(normalized.tutors[0]).toMatchObject({
       id: 'saved-flash',
       label: 'Gemini 4 Argon',
@@ -113,7 +113,7 @@ describe('model configuration', () => {
     ).toEqual(normalized);
   });
 
-  it('adds the requested tutor models and migrates the default to DeepSeek Pro', () => {
+  it('adds the requested tutor models and migrates the default to GPT-5.6 Sol', () => {
     const mixed = validateModelConfiguration({
       sensing,
       tutors,
@@ -121,7 +121,7 @@ describe('model configuration', () => {
     });
     const normalized = normalizeRouterManagedModelConfiguration(mixed);
     expect(normalized.sensing.model).toBe('anthropic/claude-sonnet-4-6');
-    expect(normalized.defaultTutorId).toBe('deepseek-v4-pro');
+    expect(normalized.defaultTutorId).toBe('gpt-5.6-sol');
     expect(normalized.tutors).toEqual(expect.arrayContaining(tutors));
     expect(normalized.tutors.map((model) => model.model)).toEqual(
       expect.arrayContaining([
@@ -161,21 +161,21 @@ describe('model configuration', () => {
       defaultTutorId: 'chosen',
     });
     const normalized = normalizeRouterManagedModelConfiguration(current);
-    expect(normalized.defaultTutorId).toBe('deepseek-v4-pro');
+    expect(normalized.defaultTutorId).toBe('chosen');
     expect(
       normalized.tutors.filter((model) => model.model === 'openai/gpt-5.6-sol'),
     ).toHaveLength(1);
     expect(() => validateModelConfiguration(normalized)).not.toThrow();
   });
 
-  it('preserves later default choices after the DeepSeek catalog upgrade', () => {
+  it('preserves later default choices after the catalog upgrade', () => {
     const upgraded = validateModelConfiguration(
       normalizeRouterManagedModelConfiguration(null),
     );
-    const selected = { ...upgraded, defaultTutorId: 'gpt-5.6-sol' };
+    const selected = { ...upgraded, defaultTutorId: 'deepseek-v4-pro' };
     expect(
       normalizeRouterManagedModelConfiguration(selected).defaultTutorId,
-    ).toBe('gpt-5.6-sol');
+    ).toBe('deepseek-v4-pro');
     expect(
       buildRoleModelEnvironments(upgraded, {
         'tutor:deepseek-ai': 'test-deepseek-key',

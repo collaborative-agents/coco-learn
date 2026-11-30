@@ -11,6 +11,8 @@ import { api } from './training-api';
 type LessonPage = {
   title: string;
   goal?: string;
+  intro?: string;
+  content?: (string | { heading: string } | { prompt: string } | { links: { label: string; url: string }[] })[];
   brief?: {
     title: string;
     paragraphs: string[];
@@ -122,6 +124,7 @@ export default function DesignWorkshop({
   const [pageIndex, setPageIndex] = useState(0);
   const pageIntro = useRef<HTMLParagraphElement>(null);
   const page: LessonPage = task.pages[pageIndex];
+  const reminder = page.brief ?? introduction.brief;
   const multiPage = task.pages.length > 1;
   const lastPage = pageIndex === task.pages.length - 1;
   useLayoutEffect(() => {
@@ -187,9 +190,10 @@ export default function DesignWorkshop({
           busy={busy}
           onClose={close}
         >
-          {day > 1 && pageIndex === 0 && introduction.brief && (
-            <ProjectBrief brief={introduction.brief} collapsible />
+          {day > 1 && pageIndex === 0 && reminder && (
+            <ProjectBrief brief={reminder} collapsible />
           )}
+          {page.intro && <p className="design-day-intro">{page.intro}</p>}
           {(multiPage || page.goal) && (
             <p
               className="design-day-goal"
@@ -201,7 +205,17 @@ export default function DesignWorkshop({
               {page.goal}
             </p>
           )}
-          {page.brief && <ProjectBrief brief={page.brief} />}
+          {day === 1 && page.brief && <ProjectBrief brief={page.brief} />}
+          {page.content && <div className="design-section-content">
+            {page.content.map(part => {
+              if (typeof part === 'string') return <p key={part}>{renderLessonText(part)}</p>;
+              if ('heading' in part) return <h3 key={part.heading}>{part.heading}</h3>;
+              if ('prompt' in part) return <blockquote key={part.prompt}>{part.prompt}</blockquote>;
+              return <ul key="links">{part.links.map(link => <li key={link.url}>
+                <a href={link.url} target="_blank" rel="noreferrer">{link.label}</a>
+              </li>)}</ul>;
+            })}
+          </div>}
           {page.steps.length > 0 && (
             <ol className="design-day-steps">
               {page.steps.map((step) => (

@@ -372,7 +372,7 @@
   border-radius: 4px;
   padding: 1px 4px;
 }
-.design-day-steps blockquote { margin: 8px 0 0; padding-inline-start: 12px; border-inline-start: 2px solid var(--coco-color-border); line-height: 1.5; }
+.design-section-content blockquote, .design-day-steps blockquote { margin: 8px 0 0; padding-inline-start: 12px; border-inline-start: 2px solid var(--coco-color-border); line-height: 1.5; }
 .design-day-handoff { padding-top: 16px; border-top: 1px solid var(--coco-color-border); }
 .design-day-handoff label { margin-top: 12px; }
 .design-day-handoff label { display: block; font-weight: 600; }
@@ -426,3 +426,8 @@
 .design-project-reminder summary svg { vertical-align: middle; margin-inline: 6px 8px; }
 .design-project-reminder[open] { padding-bottom: 16px; }
 .design-project-reminder > :not(summary) { margin-inline: 16px; }
+
+.design-day-dialog .design-day-intro { margin-bottom: 16px; }
+.design-section-content { display: grid; gap: 12px; margin: 8px 0 20px; }
+.design-section-content ul { margin: 0; padding-inline-start: 24px; }
+.design-section-content a { color: var(--coco-color-primary); }

@@ -46,6 +46,8 @@ export default class PiHarness {
 
   private runtime?: Runtime;
 
+  private autoModeSession?: string;
+
   private key = '';
 
   private workspaceGrant?: string;
@@ -80,6 +82,7 @@ export default class PiHarness {
   }
 
   private active?: {
+    sessionId: string;
     requestId: string;
     stopped: boolean;
     controller: AbortController;
@@ -112,17 +115,20 @@ export default class PiHarness {
     if (!this.active || this.active.stopped)
       throw new Error('This run is no longer active.');
     this.active.permissions.answer(id, allow);
+    if (allow === 'auto') this.autoModeSession = this.active.sessionId;
   }
 
   async abort(requestId?: string) {
     if (!this.active || (requestId && requestId !== this.active.requestId))
       return;
+    this.autoModeSession = undefined;
     this.active.stopped = true;
     this.active.controller.abort();
     await this.runtime?.abort();
   }
 
   async dispose() {
+    this.autoModeSession = undefined;
     this.workspaceGrant = undefined;
     this.workspaceDirectory = undefined;
     await this.abort();
@@ -160,8 +166,9 @@ export default class PiHarness {
       throw new Error('Coco is already working. Stop the current run first.');
     const translator = new PiEventTranslator(options.emit);
     const clock = new ActiveRunClock([{ after: 30 * 60_000, action: () => { void this.abort(options.requestId); } }]);
+    if (this.autoModeSession !== options.sessionId) this.autoModeSession = undefined;
     const active = {
-      requestId: options.requestId,
+      sessionId: options.sessionId,      requestId: options.requestId,
       game: options.game,
       stopped: false,
       controller: new AbortController(),
@@ -169,6 +176,7 @@ export default class PiHarness {
         (request) => { clock.permission(request.id, request.status === 'pending'); options.onPermission?.(request); translator.permission(request); },
         options.training ? undefined : options.approvalRules,
         this.workspacePermissions,
+        this.autoModeSession === options.sessionId,
       ),
     };
     this.active = active;

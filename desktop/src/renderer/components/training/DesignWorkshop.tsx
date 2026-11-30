@@ -94,8 +94,10 @@ function ProjectBrief({
 export type WorkshopState = {
   enrolled: boolean;
   generalSelected?: boolean;
+  syncFailed?: boolean;
   completed: number[];
   pending?: number[];
+  retryUploads?: number[];
 };
 
 export default function DesignWorkshop({
@@ -119,6 +121,7 @@ export default function DesignWorkshop({
   );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const retryUpload = Boolean(state.retryUploads?.includes(day));
   const [description, setDescription] = useState('');
   const task = tasks[day - 1];
   const [pageIndex, setPageIndex] = useState(0);
@@ -133,10 +136,11 @@ export default function DesignWorkshop({
   }, [view, pageIndex, multiPage, lessonVisible]);
   const done = state.completed.includes(day);
   function openDay(number: number) {
-    setPageIndex(0);
+    const retry = state.retryUploads?.includes(number);
+    setPageIndex(retry ? tasks[number - 1].pages.length - 1 : 0);
     select(number);
     setError('');
-    setView(state.pending?.includes(number) ? 'survey' : 'task');
+    setView(state.pending?.includes(number) && !retry ? 'survey' : 'task');
   }
   async function save(answers?: DailyReflection) {
     setBusy(true);
@@ -149,7 +153,11 @@ export default function DesignWorkshop({
       if (next.completed.includes(day)) setView('complete');
       else if (next.pending?.includes(day)) setView('survey');
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      setError((e instanceof Error ? e.message : String(e)).replace(/^Error invoking remote method '[^']+': (?:\w+Error|Error): /, ''));
+      if (!answers && day >= 6) {
+        const next = await api('design-course-state').catch(() => null);
+        if (next?.enrolled) update(next);
+      }
     } finally {
       setBusy(false);
     }
@@ -157,6 +165,9 @@ export default function DesignWorkshop({
   const close = () => setView('timeline');
   return (
     <>
+      {state.syncFailed && <p role="status">
+        Showing progress saved on this computer. Reopen Training when connected to see completed days from other computers.
+      </p>}
       <TrainingProgress
         steps={tasks.map((item, i) => ({
           id: 'day-' + (i + 1),
@@ -295,7 +306,7 @@ export default function DesignWorkshop({
               className="training-task-submission design-day-handoff"
               aria-label="Submit your work"
             >
-              {day === 7 && (
+              {day === 7 && !retryUpload && (
                 <label>
                   Film title, description and credits
                   <textarea
@@ -314,13 +325,13 @@ export default function DesignWorkshop({
                 <button
                   type="button"
                   className="training-primary"
-                  disabled={busy || (day === 7 && !description.trim())}
+                  disabled={busy || (day === 7 && !retryUpload && !description.trim())}
                   onClick={() => save()}
                 >
-                  {busy ? 'Saving…' : task.action}
+                  {busy ? (day >= 6 ? 'Uploading video…' : 'Saving…') : retryUpload ? 'Retry video upload' : task.action}
                 </button>
                 <p className="training-submit-explanation">
-                  <small>{task.handoff}</small>
+                  <small>{task.handoff} Your facilitator can review your submission and reflection.</small>
                 </p>
               </div>
             </section>

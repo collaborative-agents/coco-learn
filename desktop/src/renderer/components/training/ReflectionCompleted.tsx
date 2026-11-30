@@ -33,7 +33,7 @@ export default function ReflectionCompleted({
           {assessment
             ? 'Your answer sheet, activity report, and reflection have been submitted.'
             : localWorkshop
-              ? `You completed Day ${day}. Your reflection is saved on this computer.`
+              ? `You completed Day ${day}. Your work and reflection have been submitted.`
               : `You completed Day ${day}. Your reflection has been submitted.`}
         </p>
         <button type="button" className="training-primary" onClick={onClose}>

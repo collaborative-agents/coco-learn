@@ -1,3 +1,4 @@
+/** @jest-environment node */
 import { CocoGatewayClient } from '../main/services/gateway-client';
 
 it('explains a sign-in connection failure without exposing credentials', async () => {
@@ -456,3 +457,17 @@ it.each([
     ).rejects.toThrow(expected);
   },
 );
+
+it('uploads the original DESIGN video through the authenticated gateway', async () => {
+  const media = new Blob(['test film']);
+  const request = jest.fn().mockResolvedValue({ok: true, json: async () => ({submitted: true})});
+  const client = new CocoGatewayClient({gatewayUrl: 'https://gateway.example', fetchImpl: request});
+  client.setAuthSession('learner-token', 'learner');
+  await client.submitDesignWork(6, 'attempt', 'first cut.mp4', media);
+  expect(request).toHaveBeenCalledWith(
+    'https://gateway.example/api/study/design/days/6/submission/attempt?filename=first%20cut.mp4',
+    expect.objectContaining({method: 'PUT', body: media, headers: {
+      Authorization: 'Bearer learner-token', 'Content-Type': 'application/octet-stream',
+    }}),
+  );
+});

@@ -19,7 +19,7 @@ interface TrainingPanelDependencies {
 
 /** Navigation and IPC wiring for the study Training panel and assessments. */
 export default function registerTrainingPanel(deps: TrainingPanelDependencies) {
-  registerDesignCourse(deps.ipc, deps.root, deps.user, deps.canSkipPrerequisites);
+  registerDesignCourse(deps.ipc, deps.root, deps.user, deps.canSkipPrerequisites, deps.gateway);
   registerStudyIpc(deps.ipc, deps.gateway);
   registerPreAssessmentIpc(
     deps.ipc,

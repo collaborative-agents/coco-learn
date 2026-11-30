@@ -168,6 +168,19 @@ describe('model configuration', () => {
     expect(() => validateModelConfiguration(normalized)).not.toThrow();
   });
 
+  it('upgrades an existing DeepSeek default once even when Sol is already installed', () => {
+    const legacy = validateModelConfiguration({
+      sensing,
+      tutors: ROUTER_MANAGED_MODEL_CONFIGURATION.tutors,
+      defaultTutorId: 'deepseek-v4-pro',
+    });
+    const migrated = validateModelConfiguration(normalizeRouterManagedModelConfiguration(legacy));
+    expect(migrated.defaultTutorId).toBe('gpt-5.6-sol');
+    expect(normalizeRouterManagedModelConfiguration(migrated).defaultTutorId).toBe('gpt-5.6-sol');
+    expect(normalizeRouterManagedModelConfiguration({ ...migrated, defaultTutorId: 'deepseek-v4-pro' }).defaultTutorId)
+      .toBe('deepseek-v4-pro');
+  });
+
   it('preserves later default choices after the catalog upgrade', () => {
     const upgraded = validateModelConfiguration(
       normalizeRouterManagedModelConfiguration(null),

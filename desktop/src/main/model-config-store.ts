@@ -33,12 +33,14 @@ export interface ModelConfiguration {
   sensing: ModelConnection;
   tutors: ModelConnection[];
   defaultTutorId: string;
+  appliedRouterDefault?: string;
 }
 
 export interface ModelConfigurationInput {
   sensing: ModelConnection;
   tutors: ModelConnection[];
   defaultTutorId: string;
+  appliedRouterDefault?: string;
   credentials?: Record<string, string>;
 }
 
@@ -50,6 +52,7 @@ export const ROUTER_MANAGED_MODEL_CONFIGURATION: ModelConfigurationInput = {
   sensing: OBSERVER_MODEL,
   tutors: [...TUTOR_MODEL_PRESETS],
   defaultTutorId: DEFAULT_TUTOR_MODEL.id,
+  appliedRouterDefault: DEFAULT_TUTOR_MODEL.id,
 };
 
 export function normalizeRouterManagedModelConfiguration(
@@ -84,8 +87,11 @@ export function normalizeRouterManagedModelConfiguration(
   const previousDefault =
     hasNewDefault &&
     tutors.find((model) => model.id === current?.defaultTutorId);
+  const migrateDeepSeekDefault =
+    current?.appliedRouterDefault !== DEFAULT_TUTOR_MODEL.id &&
+    previousDefault && previousDefault.model === 'deepseek-ai/deepseek-v4-pro';
   const defaultTutorId = (
-    previousDefault ||
+    (!migrateDeepSeekDefault && previousDefault) ||
     tutors.find((model) => model.model === DEFAULT_TUTOR_MODEL.model) ||
     tutors[0]
   ).id;
@@ -94,6 +100,7 @@ export function normalizeRouterManagedModelConfiguration(
     sensing: ROUTER_MANAGED_MODEL_CONFIGURATION.sensing,
     tutors,
     defaultTutorId,
+    appliedRouterDefault: DEFAULT_TUTOR_MODEL.id,
   };
 }
 
@@ -228,6 +235,7 @@ export function validateModelConfiguration(
     sensing,
     tutors,
     defaultTutorId: input.defaultTutorId,
+    ...(typeof input.appliedRouterDefault === 'string' ? { appliedRouterDefault: input.appliedRouterDefault } : {}),
   };
 }
 
@@ -285,6 +293,7 @@ export function saveModelConfiguration(
   { sensingEnabled = true }: { sensingEnabled?: boolean } = {},
 ): ModelConfigurationView {
   const config = validateModelConfiguration(input);
+  if (isLlmRouterConfigured()) config.appliedRouterDefault = DEFAULT_TUTOR_MODEL.id;
   if (
     [config.sensing, ...config.tutors].some(
       (connection) =>

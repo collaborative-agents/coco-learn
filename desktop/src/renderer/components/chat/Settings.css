@@ -111,6 +111,11 @@
   margin-top: 12px;
   padding-top: 12px;
 }
+.settings-screen-understanding {
+  border-bottom: 1px solid var(--coco-color-border);
+  margin-bottom: 12px;
+  padding-bottom: 12px;
+}
 .settings-note {
   margin: 6px 0 0;
 }

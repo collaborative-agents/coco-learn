@@ -1,4 +1,4 @@
-import type { ComponentProps } from 'react';
+import { useState, type ComponentProps } from 'react';
 import VoiceSettings from './VoiceSettings';
 import SettingsToggle from './SettingsToggle';
 import './Settings.css';
@@ -8,6 +8,8 @@ type Props = ComponentProps<typeof VoiceSettings> & {
   avatarSaving: boolean;
   updateAvatarVisibility: (hidden: boolean) => Promise<void>;
   avatarSaveError: string;
+  cocoSleeping: boolean;
+  onSleepModeChange: (sleeping: boolean) => void;
 };
 
 export default function PreferencesSettings({
@@ -15,16 +17,49 @@ export default function PreferencesSettings({
   avatarSaving,
   updateAvatarVisibility,
   avatarSaveError,
+  cocoSleeping,
+  onSleepModeChange,
   ...voice
 }: Props) {
+  const [sensingSaving, setSensingSaving] = useState(false);
+  const [sensingError, setSensingError] = useState('');
+  const updateScreenUnderstanding = async (enabled: boolean) => {
+    setSensingSaving(true);
+    setSensingError('');
+    try {
+      const result = await window.electron?.ipcRenderer.invoke(
+        'set-coco-sleep-mode',
+        { sleeping: !enabled },
+      );
+      if (!result?.success || typeof result.sleeping !== 'boolean')
+        throw new Error(result?.error || 'Could not update Screen Understanding. Please try again.');
+      onSleepModeChange(result.sleeping);
+    } catch (error) {
+      setSensingError(error instanceof Error ? error.message : 'Could not update Screen Understanding. Please try again.');
+    } finally {
+      setSensingSaving(false);
+    }
+  };
   return (
     <section
       className="workspace-settings-section"
       aria-labelledby="preferences-heading"
     >
       <h2 id="preferences-heading" className="settings-heading">
-        Voice &amp; desktop avatar
+        Screen, voice &amp; desktop avatar
       </h2>
+      <div className="settings-screen-understanding">
+        <SettingsToggle
+          id="screen-understanding"
+          title="Screen Understanding"
+          description="Let Coco understand your screen and offer proactive suggestions. Turn off to pause sensing; chat and running tasks stay available."
+          checked={!cocoSleeping}
+          disabled={sensingSaving}
+          onChange={updateScreenUnderstanding}
+        />
+        {sensingSaving && <p role="status" className="settings-note">Applying…</p>}
+        {sensingError && <p role="alert" className="settings-error">{sensingError}</p>}
+      </div>
       <VoiceSettings
         wakeWordEnabled={voice.wakeWordEnabled}
         wakeWordSaving={voice.wakeWordSaving}
@@ -32,7 +67,6 @@ export default function PreferencesSettings({
         wakeWordCaptureError={voice.wakeWordCaptureError}
         wakeWordStatus={voice.wakeWordStatus}
         wakeWordDetail={voice.wakeWordDetail}
-        cocoSleeping={voice.cocoSleeping}
       />
       <div className="settings-avatar">
         <SettingsToggle

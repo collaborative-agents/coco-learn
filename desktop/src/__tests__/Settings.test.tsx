@@ -119,6 +119,7 @@ function preferenceProps() {
     wakeWordStatus: 'disabled' as const,
     wakeWordDetail: '',
     cocoSleeping: false,
+    onSleepModeChange: jest.fn(),
     updateWakeWordEnabled: jest.fn(async () => {}),
   };
 }
@@ -138,6 +139,46 @@ it('offers independent, positively worded switches for voice and desktop avatar'
   rerender(<PreferencesSettings {...props} editHideAvatar />);
   fireEvent.click(avatar);
   expect(props.updateAvatarVisibility).toHaveBeenCalledWith(false);
+});
+
+it('pauses sensing through sleep mode and can turn it back on', async () => {
+  const props = preferenceProps();
+  const invoke = jest.fn(async (_channel, { sleeping }) => ({ success: true, sleeping }));
+  mockIpc(invoke);
+  const { rerender } = render(<PreferencesSettings {...props} />);
+  const toggle = screen.getByRole('switch', { name: 'Screen Understanding' });
+  expect(toggle).toBeChecked();
+  fireEvent.click(toggle);
+  expect(toggle).toBeDisabled();
+  await waitFor(() => expect(props.onSleepModeChange).toHaveBeenCalledWith(true));
+  expect(invoke).toHaveBeenCalledWith('set-coco-sleep-mode', { sleeping: true });
+  rerender(<PreferencesSettings {...props} cocoSleeping />);
+  expect(toggle).not.toBeChecked();
+  fireEvent.click(toggle);
+  await waitFor(() => expect(props.onSleepModeChange).toHaveBeenLastCalledWith(false));
+  expect(invoke).toHaveBeenLastCalledWith('set-coco-sleep-mode', { sleeping: false });
+});
+
+it('keeps Screen Understanding on when pausing fails and allows retry', async () => {
+  const props = preferenceProps();
+  mockIpc(jest.fn(async () => ({ success: false, error: 'Could not stop sensing.' })));
+  render(<PreferencesSettings {...props} />);
+  const toggle = screen.getByRole('switch', { name: 'Screen Understanding' });
+  fireEvent.click(toggle);
+  expect(await screen.findByRole('alert')).toHaveTextContent('Could not stop sensing.');
+  expect(toggle).toBeChecked();
+  expect(toggle).toBeEnabled();
+  expect(props.onSleepModeChange).not.toHaveBeenCalled();
+});
+
+it('keeps voice activation available while Coco sleeps', () => {
+  const props = preferenceProps();
+  render(<PreferencesSettings {...props} cocoSleeping wakeWordEnabled wakeWordStatus="ready" />);
+  expect(screen.getByRole('switch', { name: 'Screen Understanding' })).not.toBeChecked();
+  expect(screen.getByRole('switch', { name: 'Voice activation' })).toBeChecked();
+  expect(screen.getByRole('switch', { name: 'Voice activation' })).toBeEnabled();
+  expect(screen.getByText('Listening locally.')).toBeInTheDocument();
+  expect(screen.queryByText('Paused while Coco is asleep.')).not.toBeInTheDocument();
 });
 
 it('disables switches during saving and keeps errors visible', () => {

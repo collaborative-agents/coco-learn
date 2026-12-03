@@ -1,4 +1,5 @@
 import { learningIntroduction, nextLearningStep, type LearningEvent } from '../shared/learning-introduction';
+import { readLearningProgress, saveLearningProgress } from './learning-introduction-progress';
 import { designCharacter } from './game/character-artist';
 import { captureCharacterArt } from './game/art-evidence';
 import { reviewCharacterArt } from './game/art-review';
@@ -700,6 +701,7 @@ const gettingStartedStatusPath = () => path.join(
   `getting-started-${encodeURIComponent(currentUserId ?? '')}.json`,
 );
 function markGettingStartedComplete(user: string) {
+  saveLearningProgress(app.getPath('userData'), user, 'complete');
   try {
     const saved = JSON.parse(fs.readFileSync(gettingStartedStatusPath(), 'utf8'));
     if (saved.participantId === user && saved.activity === 'agent-game' && saved.completedAt) return;
@@ -795,6 +797,8 @@ function showRunnerGuide(user: string, guide: RunnerGuide) {
   if (guide.sessionId !== setupGuideSession && guide.label !== 'LET’S PLAY' && !guide.framework && !guide.milestone &&
       runnerChatView.inChat && runnerChatView.sessionId === guide.sessionId && chatWindow?.isVisible()) return;
   if (user !== currentUserId || !hasInterfaceSession() || onboardingWindow?.isVisible()) return;
+  if (guide.sessionId === setupGuideSession && guide.learningStep)
+    saveLearningProgress(app.getPath('userData'), user, guide.learningStep);
   activeRunnerGuide = { ...guide, instructionId: randomUUID() };
   publishGuideHighlight();
   if (!avatarWindow || avatarWindow.isDestroyed()) createAvatarWindow();
@@ -975,9 +979,11 @@ function showTrainingWelcome() {
   if (!pendingTrainingWelcome || pendingTrainingWelcome !== currentUserId || !chatWindow?.isVisible() || onboardingWindow?.isVisible() || !isOnboardingComplete()) return;
   const user = pendingTrainingWelcome;
   pendingTrainingWelcome = null;
-  sendToChat('open-training-panel', null);
+  const progress = readLearningProgress(app.getPath('userData'), user);
+  const step = progress && progress !== 'game' && progress !== 'complete' ? progress : 'welcome';
+  sendToChat('open-training-panel', { resumeLearningStep: step });
   applyAvatarVisibility(readHideAvatarSetting());
-  showRunnerGuide(user, learningIntroduction(setupGuideSession, 'welcome'));
+  showRunnerGuide(user, learningIntroduction(setupGuideSession, step));
 }
 ipcMain.on('training-panel-visible', (event, visible: unknown) => {
   if (event.sender !== chatWindow?.webContents || typeof visible !== 'boolean') return;
@@ -1009,8 +1015,15 @@ ipcMain.on('runner-guide-control-used', (event, value: { instructionId?: string;
 function welcomeToCoco() {
   if (!hasInterfaceSession() || !currentUserId || !isOnboardingComplete() || welcomedUser === currentUserId) return;
   welcomedUser = currentUserId;
-  if (runnerTutorial.state(currentUserId)?.tour === 'finished') {
+  const progress = readLearningProgress(app.getPath('userData'), currentUserId);
+  const tutorial = runnerTutorial.state(currentUserId);
+  if (progress === 'complete' || tutorial?.tour === 'finished') {
     markGettingStartedComplete(currentUserId);
+    return;
+  }
+  if (tutorial?.tour && tutorial.tour !== 'skipped') {
+    saveLearningProgress(app.getPath('userData'), currentUserId, 'game');
+    focusRunnerComposer(currentUserId);
     return;
   }
   pendingTrainingWelcome = currentUserId;
@@ -2996,7 +3009,7 @@ const createWakeWordCaptureWindow = (): void => {
 const syncWakeWordService = (): void => {
   if (!wakeWordService) return;
   if (!wakeWordEnabled || !tutoringAllowed) wakeWordService.stop('disabled');
-  else if (cocoSleeping || systemSuspended) {
+  else if (systemSuspended) {
     wakeWordService.stop('sleeping');
   } else wakeWordService.start();
 };
@@ -3027,7 +3040,7 @@ const initializeWakeWordService = (): void => {
     packagedExecutable: executable,
     onStatus: publishWakeWordStatus,
     onDetected: (keyword) => {
-      if (!wakeWordEnabled || isObservationPaused() || systemSuspended) return;
+      if (!wakeWordEnabled || !tutoringAllowed || systemSuspended) return;
       log.info(`[Wake word] Detected ${keyword}`);
       // The tutor service starts only after setup, so a voice turn here would
       // always fail. During onboarding, just confirm the phrase was heard.
@@ -4252,7 +4265,6 @@ async function setCocoSleepMode(sleeping: boolean) {
   cocoSleeping = sleeping;
   log.info(`[Sleep] User selected ${sleeping ? 'sleep' : 'wake'}.`);
   publishCocoSleepMode();
-  syncWakeWordService();
 
   if (sleeping) {
     clearAvatarInvite('ignored');
@@ -4447,7 +4459,7 @@ ipcMain.removeAllListeners('wake-word-audio-frame');
 ipcMain.on('wake-word-audio-frame', (event, frame: unknown) => {
   if (
     !wakeWordEnabled ||
-    isObservationPaused() ||
+    !tutoringAllowed ||
     systemSuspended ||
     wakeWordCapturePaused ||
     !wakeWordCaptureWindow ||
@@ -5089,6 +5101,7 @@ ipcMain.handle(
       try {
         const user = requireRunnerSender(event);
         const state = runnerTutorial.startTour(user);
+        saveLearningProgress(app.getPath('userData'), user, 'game');
         clearSetupGuide();
         focusRunnerComposer(user, state.tour === 'meet');
         return { success: true, sessionId: state.sessionId };
@@ -6073,6 +6086,9 @@ const authenticate = async (
       mode === 'signup'
         ? await gatewayClient.signUp(request)
         : await gatewayClient.signIn(request);
+    clearSetupGuide();
+    welcomedUser = null;
+    pendingTrainingWelcome = null;
     currentUserId = session.participantId;
     isAuthenticated = true;
     agent101.notifyAccountChanged();

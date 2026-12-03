@@ -1971,6 +1971,7 @@ function SessionChatContent() {
                     <>
                       <AccountSettings />
                       <PreferencesSettings
+                        onSleepModeChange={applyCocoSleepMode}
                         {...{
                           editHideAvatar,
                           avatarSaving,

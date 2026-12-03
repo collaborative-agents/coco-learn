@@ -9,7 +9,6 @@ interface Props {
   wakeWordCaptureError: string;
   wakeWordStatus: 'disabled' | 'starting' | 'ready' | 'sleeping' | 'error';
   wakeWordDetail: string;
-  cocoSleeping: boolean;
 }
 
 export default function VoiceSettings({
@@ -19,7 +18,6 @@ export default function VoiceSettings({
   wakeWordCaptureError,
   wakeWordStatus,
   wakeWordDetail,
-  cocoSleeping,
 }: Props) {
   return (
     <div>
@@ -33,7 +31,8 @@ export default function VoiceSettings({
       />
       <p className="settings-note">
         Wake-word audio is processed locally and discarded. Listening pauses
-        while Coco sleeps or records a voice message.
+        while Coco records a voice message. Voice activation stays available
+        when Screen Understanding is off or Coco is asleep.
       </p>
       {wakeWordEnabled && (
         <div
@@ -51,8 +50,8 @@ export default function VoiceSettings({
             ? `Microphone unavailable: ${wakeWordCaptureError}`
             : wakeWordStatus === 'error'
               ? wakeWordDetail || 'The local wake-word model could not start.'
-              : cocoSleeping || wakeWordStatus === 'sleeping'
-                ? 'Paused while Coco is asleep.'
+              : wakeWordStatus === 'sleeping'
+                ? 'Paused while your computer is suspended.'
                 : wakeWordStatus === 'starting'
                   ? 'Starting the local detector…'
                   : 'Listening locally.'}

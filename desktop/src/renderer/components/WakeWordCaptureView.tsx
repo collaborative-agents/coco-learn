@@ -13,7 +13,6 @@ export default function WakeWordCaptureView() {
   const [windowReady, setWindowReady] = useState(false);
   const [enabled, setEnabled] = useState(false);
   const [paused, setPaused] = useState(false);
-  const [sleeping, setSleeping] = useState(false);
   const [tutoringAllowed, setTutoringAllowed] = useState(false);
   const [restartToken, setRestartToken] = useState(0);
   const listenerRef = useRef(new WakeWordListener());
@@ -66,12 +65,12 @@ export default function WakeWordCaptureView() {
     };
   }, []);
 
-  useEffect(() => subscribeCocoSleepMode(setSleeping, setTutoringAllowed), []);
+  useEffect(() => subscribeCocoSleepMode(() => {}, setTutoringAllowed), []);
 
   useEffect(() => {
     let cancelled = false;
     const listener = listenerRef.current;
-    const shouldListen = windowReady && enabled && !paused && !sleeping && tutoringAllowed;
+    const shouldListen = windowReady && enabled && !paused && tutoringAllowed;
     if (!shouldListen) {
       listener
         .stop()
@@ -139,7 +138,7 @@ export default function WakeWordCaptureView() {
       }
       listener.stop().catch(() => undefined);
     };
-  }, [enabled, paused, restartToken, sleeping, windowReady, tutoringAllowed]);
+  }, [enabled, paused, restartToken, windowReady, tutoringAllowed]);
 
   return null;
 }

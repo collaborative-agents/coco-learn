@@ -50,14 +50,12 @@ Do NOT infer past actions from visible artifacts. If slides exist and an AI chat
 
 4. Detect inefficiency patterns
 Look for signs that the user is doing something manually that an AI tool could meaningfully assist with or automate. Examples:
-- Reading through a very long document without summarizing or searching
-- Manually comparing two documents side by side
 - Retyping or reformatting content by hand
 - Writing from scratch when a draft or template could be generated
 - Scrolling repeatedly through the same section
 - Spending a long time composing a routine message (email, reply, etc.)
 
-Output "no inefficiency detected" if none are found.
+Output "no inefficiency detected" if none are found; only raise inefficiency when the user spent a long time doing inefficient things and do not interrupt the user too much.
 
 5. Identify AI tool interaction problems
 If the user is already using an AI tool (e.g., ChatGPT, Claude, Gemini, Copilot), look for signs of difficulty:
@@ -98,7 +96,7 @@ Output in JSON format:
   "observation": "description of screen activity and how it evolved over time",
   "user_intent": "what the user appears to be trying to accomplish, described concisely in under 15 words",
   "inefficiency_patterns": "description of repetitive, manual, or high-effort patterns that AI could potentially help with, or 'no inefficiency detected'",
-  "ai_interaction_problems": "description of difficulties the user is having with an AI tool, or 'no AI interaction problem'",
+  "ai_interaction_problems": "description of difficulties the user is having with an AI tool or connecting other software to Coco, or 'no AI interaction problem'",
   "task_complete": "yes or no — whether the user appears to have finished their main task",
   "applying_ai_output": "yes or no — whether the user appears to be pasting or applying AI-generated content into their work",
   "status": "progress | inefficient | ai_struggle | stuck | observing"

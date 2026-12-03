@@ -92,6 +92,7 @@ export default function TrainingView({
   const countdown = `${Math.floor(countdownSeconds / 86400)}d ${Math.floor((countdownSeconds % 86400) / 3600)}h ${Math.floor((countdownSeconds % 3600) / 60)}m ${countdownSeconds % 60}s`;
   const [notice, setNotice] = useState('');
   const [questOpen, setQuestOpen] = useState(false);
+  const [questLevel, setQuestLevel] = useState(0);
   const [startingToolChat, setStartingToolChat] = useState(false);
   const [toolChatError, setToolChatError] = useState('');
   const [gettingStartedOpen, setGettingStartedOpen] = useState(false);
@@ -103,11 +104,25 @@ export default function TrainingView({
   const revealedAgent101 = useRef(0);
   useEffect(() => {
     const off = window.electron?.ipcRenderer.on('open-training-panel', (value: unknown) => {
-      const payload = value as { reveal?: string } | null;
-      if (payload?.reveal !== 'agent101') return;
+      const payload = value as { reveal?: string; resumeLearningStep?: RunnerGuide['learningStep'] } | null;
+      const step = payload?.resumeLearningStep;
+      if (payload?.reveal !== 'agent101' && !step) return;
       setGettingStartedOpen(false);
       setQuestOpen(false);
       setRevealAgent101(value => value + 1);
+      if (step && ['tool-reading', 'tool-flow', 'side-quest'].includes(step)) {
+        setQuestLevel(0);
+        setQuestOpen(true);
+      }
+      if (step === 'side-quest-intro' || step === 'new') {
+        setStartingToolChat(true);
+        setToolChatError('');
+        void api('tool-chapter-start').catch(reason => {
+          setQuestLevel(0);
+          setQuestOpen(true);
+          setToolChatError(reason instanceof Error ? reason.message : 'Could not reopen your side quest. Please try again.');
+        }).finally(() => setStartingToolChat(false));
+      }
     });
     return () => { off?.(); };
   }, []);
@@ -119,7 +134,6 @@ export default function TrainingView({
       block: 'center',
     });
   }, [revealAgent101, guideHighlight, visible]);
-  const [questLevel, setQuestLevel] = useState(0);
   useEffect(() => {
     if (!visible || !questOpen || questLevel !== 0 || guideLearningStep !== 'tool-reading') return undefined;
     let timer: ReturnType<typeof setTimeout> | undefined;

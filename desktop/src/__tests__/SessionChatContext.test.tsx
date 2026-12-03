@@ -273,7 +273,7 @@ describe('deferred suggestion context', () => {
       screen
         .getAllByRole('heading', { level: 2 })
         .map((heading) => heading.textContent),
-    ).toEqual(['Account', 'Voice & desktop avatar']);
+    ).toEqual(['Account', 'Screen, voice & desktop avatar']);
     fireEvent.click(screen.getByRole('button', { name: 'Memory' }));
     expect(screen.getByRole('heading', { name: 'Memory' })).toBeVisible();
     fireEvent.click(screen.getByRole('button', { name: 'Health' }));

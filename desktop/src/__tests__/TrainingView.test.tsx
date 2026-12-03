@@ -1380,6 +1380,27 @@ it.each([true, false])('advances the Tool tour only after the side quest opens s
   }
 });
 
+it.each(['tool-reading', 'tool-flow', 'side-quest'] as const)('reopens the Tool chapter when resuming at %s without advancing the tour', async step => {
+  render(<TrainingView guideLearningStep={step} />);
+  await screen.findByRole('button', { name: 'Chapter 1: Tool. Available' });
+  const subscriptions = (window.electron.ipcRenderer.on as jest.Mock).mock.calls;
+  const resume = subscriptions.find(([channel]) => channel === 'open-training-panel')![1];
+  await act(async () => resume({ resumeLearningStep: step }));
+  expect(screen.getByRole('dialog', { name: 'Chapter 1 · Tool' })).toBeVisible();
+  expect(window.electron.ipcRenderer.sendMessage).not.toHaveBeenCalledWith('learning-tour-progress', 'tool-opened');
+  expect(invoke).not.toHaveBeenCalledWith('tool-chapter-start');
+});
+
+it.each(['side-quest-intro', 'new'] as const)('reopens the existing side quest when resuming at %s', async step => {
+  render(<TrainingView guideLearningStep={step} />);
+  await screen.findByRole('button', { name: 'Chapter 1: Tool. Available' });
+  const subscriptions = (window.electron.ipcRenderer.on as jest.Mock).mock.calls;
+  const resume = subscriptions.find(([channel]) => channel === 'open-training-panel')![1];
+  await act(async () => resume({ resumeLearningStep: step }));
+  expect(invoke).toHaveBeenCalledWith('tool-chapter-start');
+  expect(window.electron.ipcRenderer.sendMessage).not.toHaveBeenCalledWith('learning-tour-progress', 'side-quest-started');
+});
+
 it('does not automatically finish reading when the Tool page fits or is scrolled', async () => {
   jest.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(900);
   jest.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(900);

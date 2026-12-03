@@ -8,11 +8,16 @@ import ReflectionCompleted from './ReflectionCompleted';
 import tasks from './digital-design.json';
 import { api } from './training-api';
 
+type PromptOptions = {
+  defaultOption: string;
+  options: { label: string; note?: string; prompt: string }[];
+};
+
 type LessonPage = {
   title: string;
   goal?: string;
   intro?: string;
-  content?: (string | { heading: string } | { prompt: string } | { links: { label: string; url: string }[] })[];
+  content?: (string | { heading: string } | { prompt: string } | { promptOptions: PromptOptions } | { links: { label: string; url: string }[] })[];
   brief?: {
     title: string;
     paragraphs: string[];
@@ -29,12 +34,69 @@ type LessonPage = {
 const introduction: LessonPage = tasks[0].pages[0];
 
 function renderLessonText(text: string) {
-  return text.split(/(`[^`\n]+`|\*\*[^*\n]+\*\*)/g).map((part, index) => {
+  return text.split(/(`[^`\n]+`|\*\*[^*\n]+\*\*|\[[^\]\n]+\]\(https?:\/\/[^\s)]+\))/g).map((part, index) => {
     if (index % 2 === 0) return part;
+    const link = part.match(/^\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)$/);
+    if (link)
+      return <a key={index} href={link[2]} target="_blank" rel="noreferrer">{link[1]}</a>;
     if (part.startsWith('`'))
       return <code key={index}>{part.slice(1, -1)}</code>;
     return <strong key={index}>{part.slice(2, -2)}</strong>;
   });
+}
+
+function CopyablePrompt({ text }: { text: string }) {
+  const [status, setStatus] = useState<'idle' | 'copied' | 'error'>('idle');
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setStatus('copied');
+    } catch {
+      setStatus('error');
+    }
+  };
+  return (
+    <div className="design-copyable-prompt">
+      <blockquote>{text}</blockquote>
+      <button
+        type="button"
+        className="design-prompt-copy"
+        aria-label={status === 'copied' ? 'Prompt copied' : 'Copy prompt'}
+        title={status === 'copied' ? 'Copied!' : 'Copy prompt'}
+        onClick={() => void copy()}
+      >
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          {status === 'copied' ? <path d="m5 12 4 4L19 6" /> : <>
+            <rect x="8" y="8" width="12" height="12" rx="2" />
+            <path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3" />
+          </>}
+        </svg>
+      </button>
+      {status === 'error' && <span role="alert">Could not copy. Select the prompt and copy it manually.</span>}
+    </div>
+  );
+}
+
+function EditorPrompt({ defaultOption, options }: PromptOptions) {
+  const [selected, setSelected] = useState(defaultOption);
+  const option = options.find(item => item.label === selected) ?? options[0];
+  return (
+    <div className="design-editor-prompt">
+      <div className="design-editor-prompt-heading">
+        <span>If you use</span>
+        <div className="design-editor-toggle" role="group" aria-label="Video editor">
+          {options.map(item => (
+            <button key={item.label} type="button" aria-pressed={item.label === option.label} onClick={() => setSelected(item.label)}>
+              {item.label}
+              {item.note && <span className="design-editor-note">{item.note}</span>}
+            </button>
+          ))}
+        </div>
+        <span>try this prompt:</span>
+      </div>
+      <CopyablePrompt key={option.label} text={option.prompt} />
+    </div>
+  );
 }
 
 function ProjectBrief({
@@ -221,7 +283,8 @@ export default function DesignWorkshop({
             {page.content.map(part => {
               if (typeof part === 'string') return <p key={part}>{renderLessonText(part)}</p>;
               if ('heading' in part) return <h3 key={part.heading}>{part.heading}</h3>;
-              if ('prompt' in part) return <blockquote key={part.prompt}>{part.prompt}</blockquote>;
+              if ('prompt' in part) return <CopyablePrompt key={part.prompt} text={part.prompt} />;
+              if ('promptOptions' in part) return <EditorPrompt key="editor-prompt" {...part.promptOptions} />;
               return <ul key="links">{part.links.map(link => <li key={link.url}>
                 <a href={link.url} target="_blank" rel="noreferrer">{link.label}</a>
               </li>)}</ul>;
@@ -269,7 +332,7 @@ export default function DesignWorkshop({
                       ))}
                     </div>
                   )}
-                  {step.prompt && <blockquote>“{step.prompt}”</blockquote>}
+                  {step.prompt && <CopyablePrompt key={step.prompt} text={step.prompt} />}
                 </li>
               ))}
             </ol>

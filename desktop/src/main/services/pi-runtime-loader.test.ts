@@ -11,7 +11,7 @@ it('bounds a blocked native dependency import and gives actionable guidance', as
   const proc = child();
   const launch = jest.fn(() => proc);
   const check = checkRuntimeFiles('/game/pi-runtime.mjs', launch as never);
-  const failure = expect(check).rejects.toThrow('Keep this project downloaded');
+  const failure = expect(check).rejects.toThrow('Coco’s local chat agent took too long to start. Retry your message. If this keeps happening, restart Coco.');
   jest.advanceTimersByTime(15000);
   await failure;
   expect(proc.kill).toHaveBeenCalledWith('SIGKILL');

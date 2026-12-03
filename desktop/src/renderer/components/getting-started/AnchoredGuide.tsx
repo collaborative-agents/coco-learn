@@ -112,15 +112,6 @@ export default function AnchoredGuide({
       <div className="coco-anchored-guide-content">
         <div className="observation-bubble-header">
           <div className="observation-bubble-label">{guide.label}</div>
-          <button
-            type="button"
-            className="bubble-dismiss-btn"
-            aria-label="Close tip"
-            disabled={busy}
-            onClick={() => void act('dismiss')}
-          >
-            ×
-          </button>
         </div>
         <div className="observation-bubble-text" aria-live="polite">
           {guide.text}

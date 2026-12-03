@@ -431,3 +431,14 @@
 .design-section-content { display: grid; gap: 12px; margin: 8px 0 20px; }
 .design-section-content ul { margin: 0; padding-inline-start: 24px; }
 .design-section-content a { color: var(--coco-color-primary); }
+.design-copyable-prompt { position: relative; }
+.design-copyable-prompt blockquote { padding-inline-end: 38px; }
+.design-copyable-prompt .design-prompt-copy { position: absolute; top: 4px; right: 4px; display: grid; place-items: center; width: 28px; height: 28px; min-height: 0; padding: 0; border: 0; border-radius: 5px; background: transparent; color: var(--coco-color-text-muted); cursor: pointer; }
+.design-copyable-prompt .design-prompt-copy:hover { color: var(--coco-color-primary); background: var(--coco-color-surface); }
+.design-copyable-prompt .design-prompt-copy:focus-visible { outline: 2px solid var(--coco-color-primary); outline-offset: 2px; }
+.design-editor-prompt-heading { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.design-editor-toggle { display: inline-flex; flex-wrap: wrap; gap: 3px; padding: 3px; border: 1px solid var(--coco-color-border); border-radius: 10px; background: var(--coco-color-surface-muted); }
+.design-editor-toggle button { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 6px 10px; border: 1px solid transparent; border-radius: 7px; background: transparent; color: var(--coco-color-text-muted); font: inherit; font-size: 12px; cursor: pointer; transition: background .15s, color .15s; }
+.design-editor-toggle button[aria-pressed="true"] { border-color: var(--coco-color-border); background: var(--coco-color-surface); color: var(--coco-color-text); box-shadow: 0 1px 3px #0000000d; }
+.design-editor-toggle button:focus-visible { outline: 2px solid var(--coco-color-primary); outline-offset: 2px; }
+.design-editor-note { padding: 1px 5px; border-radius: 4px; background: var(--coco-color-surface-muted); color: var(--coco-color-text-muted); font-size: 10px; white-space: nowrap; }

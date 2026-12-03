@@ -49,7 +49,7 @@ it('places the tip below the target in a narrow window and keeps its pointer ali
   });
 });
 
-it('advances and dismisses using the real onboarding actions and allows retry after a failure', async () => {
+it('advances using the real onboarding action, allows retry, and has no close button', async () => {
   const invoke = jest
     .fn()
     .mockRejectedValueOnce(new Error('offline'))
@@ -73,12 +73,5 @@ it('advances and dismisses using the real onboarding actions and allows retry af
     sessionId: 'coco-setup',
     action: 'show-around',
   });
-  fireEvent.click(screen.getByRole('button', { name: 'Close tip' }));
-  expect(invoke).toHaveBeenLastCalledWith('runner-action', {
-    sessionId: 'coco-setup',
-    action: 'dismiss',
-  });
-  await waitFor(() =>
-    expect(screen.getByRole('button', { name: 'Close tip' })).toBeEnabled(),
-  );
+  expect(screen.queryByRole('button', { name: 'Close tip' })).not.toBeInTheDocument();
 });

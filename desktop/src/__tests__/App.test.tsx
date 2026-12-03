@@ -682,6 +682,27 @@ describe('session invite with a suggestion preview', () => {
   });
 });
 
+it('keeps the Welcome to Coco walkthrough bubbles open until users continue', async () => {
+  const listeners = new Map<string, (value: unknown) => void>();
+  const sendMessage = jest.fn();
+  (window as any).electron = { ipcRenderer: {
+    on: (channel: string, callback: (value: unknown) => void) => {
+      listeners.set(channel, callback);
+      return () => listeners.delete(channel);
+    },
+    sendMessage,
+  } };
+  await act(async () => { render(<App />); });
+  for (const step of ['welcome', 'training', 'tool', 'tool-reading', 'tool-flow', 'side-quest', 'side-quest-intro', 'new'] as const) {
+    act(() => listeners.get('runner-guide')?.(learningIntroduction('setup', step)));
+    const bubble = lastBubbleState(sendMessage);
+    expect(bubble.guide.dismissible).toBe(false);
+    const view = render(<ObservationBubble bubble={bubble} onDismiss={jest.fn()} />);
+    expect(screen.queryByRole('button', { name: 'Close tip' })).not.toBeInTheDocument();
+    view.unmount();
+  }
+});
+
 it('uses the floating observation bubble for runner coaching and routes its real action',async()=>{
   const listeners=new Map<string,(value:unknown)=>void>();
   const sendMessage=jest.fn(),invoke=jest.fn(async()=>({}));
@@ -706,10 +727,9 @@ it('uses the floating observation bubble for runner coaching and routes its real
   await act(async()=>listeners.get('avatar-bubble-event')?.('help'));
   expect(invoke).toHaveBeenLastCalledWith('runner-action',{sessionId:'runner',action:'show-around'});
   act(()=>listeners.get('runner-guide')?.(learningIntroduction('runner', 'agent101')));
-  expect(lastBubbleState(sendMessage).phrase).toContain('You can see what an agent is doing');
+  expect(lastBubbleState(sendMessage).phrase).toContain('Click Tool module');
   expect(lastBubbleState(sendMessage).guide.action).toBeUndefined();
-  await act(async()=>listeners.get('avatar-bubble-event')?.('dismiss'));
-  expect(invoke).toHaveBeenCalledWith('runner-action',{sessionId:'runner',action:'dismiss'});
+  expect(lastBubbleState(sendMessage).guide.dismissible).toBe(false);
 });
 
 it('shows generated advice directly in Coco’s bubble and preserves its chat/run action', async () => {

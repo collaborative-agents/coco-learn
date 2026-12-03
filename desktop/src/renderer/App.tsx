@@ -232,7 +232,7 @@ function PetView() {
         guide: guide.framework ? undefined : {
           label: guide.label, action: guide.actionLabel, prompt: guide.prompt, pages: guide.pages,
           secondaryAction: guide.secondaryAction, secondaryActionLabel: guide.secondaryActionLabel,
-          dismissible: true,
+          dismissible: !guide.learningStep,
         },
         ...(guide.framework ? {
           scenario: 'ai_upskilling',

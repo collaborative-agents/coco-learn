@@ -14,7 +14,7 @@ export function checkRuntimeFiles(runtimePath: string, launch = spawn) {
     let detail = '';
     const timer = setTimeout(() => {
       child.kill('SIGKILL');
-      reject(new Error('Coco’s local agent files took too long to load. Keep this project downloaded or move it out of iCloud, then retry your message.'));
+      reject(new Error('Coco’s local chat agent took too long to start. Retry your message. If this keeps happening, restart Coco.'));
     }, 15000);
     child.stderr?.on('data', chunk => { detail = (detail + String(chunk)).slice(-2000); });
     child.once('error', error => { clearTimeout(timer); reject(error); });

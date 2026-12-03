@@ -195,26 +195,29 @@
         }
       },
       {
-        "title": "2. Explore how to connect your editing tool",
+        "title": "2. Ask AI to connect your editing tool",
         "content": [
-          "Choose Adobe Premiere Pro or CapCut. Tell Coco which app you want to use and ask it to investigate how to connect. For example:",
+          "Some software providers offer official ways for AI to access their tools, like the Figma connection we tried on Day 1. When they don’t, community developers may build connectors. For example, [Premiere Pro MCP](https://github.com/leancoderkavy/premiere-pro-mcp) is a community connector for Adobe Premiere Pro, and [CapCut CLI](https://github.com/renezander030/capcut-cli) is a community tool for working with CapCut.",
           {
-            "prompt": "I want you to help me edit a video in [app name]. Help me find a way to connect you to it. Explain what the setup involves, what you can do once connected, and which steps I need to complete myself."
+            "heading": "How do you connect to these apps?"
           },
-          "Some software providers offer official ways for AI to access their tools. When they don’t, community developers may build connectors. These projects are starting points for exploring community support for your chosen app:",
+          "The answer is straightforward: chat with the AI, as they are extremely good at setting up connections.",
           {
-            "links": [
-              {
-                "label": "Adobe Premiere Pro: Premiere Pro MCP",
-                "url": "https://github.com/leancoderkavy/premiere-pro-mcp"
-              },
-              {
-                "label": "CapCut: CapCut CLI",
-                "url": "https://github.com/renezander030/capcut-cli"
-              }
-            ]
+            "promptOptions": {
+              "defaultOption": "CapCut",
+              "options": [
+                {
+                  "label": "Adobe Premiere Pro",
+                  "prompt": "I want you to help me edit a video in Adobe Premiere Pro. Help me find a way to connect you to it. Explain what the setup involves, what you can do once connected, and which steps I need to complete myself. We can use https://github.com/leancoderkavy/premiere-pro-mcp"
+                },
+                {
+                  "label": "CapCut",
+                  "prompt": "I want you to help me edit a video in CapCut. Help me find a way to connect you to it. Explain what the setup involves, what you can do once connected, and which steps I need to complete myself. We can use https://github.com/renezander030/capcut-cli"
+                }
+              ]
+            }
           },
-          "Share the relevant link with Coco and ask it to read the instructions, check whether the approach fits your setup, and walk you through the process. If an instruction is unfamiliar, ask Coco to explain its purpose before you proceed."
+          "Follow Coco’s guidance for your chosen app. If a step is unfamiliar, ask Coco to explain what it does and help you complete it. For complicated steps, you can ask Coco to do them for you or teach you step by step."
         ],
         "steps": []
       },

@@ -1,0 +1,289 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<title>Pre-Assessment — Task Understanding</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%233F7A3A'/%3E%3Cpath d='M9 16.5l4.5 4.5L23 11.5' stroke='white' stroke-width='3' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Source+Sans+3:wght@400;600;700&family=Source+Serif+4:opsz,wght@8..60,400;8..60,600;8..60,700&display=swap">
+<style>
+/* Layout: one centered column of question cards, sticky action bar at the foot. */
+:root{
+  --bg:#F3F4F2; --card:#FFFFFF; --ink:#1C1D1A; --body:#54565A; --mute:#8B8E92;
+  --line:#E2E3DF; --accent:#3F7A3A; --soft:#EDF5EA; --danger:#A8372A;
+  --fdisp:"Source Serif 4",Georgia,"Times New Roman",serif;
+  --ftext:"Source Sans 3",-apple-system,"Segoe UI",Helvetica,Arial,sans-serif;
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){:root{
+  --bg:#121311; --card:#1B1D1A; --ink:#ECEAE4; --body:#A8ABB0; --mute:#7B7E83;
+  --line:#2D2F2B; --accent:#8CC56A; --soft:#1A2317; --danger:#E4705F;
+  color-scheme:dark}}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0}
+body{background:var(--bg);color:var(--ink);font-family:var(--ftext);line-height:1.5;
+     -webkit-font-smoothing:antialiased}
+.wrap{max-width:760px;margin:0 auto;padding:36px 16px 170px}
+.chip{display:inline-block;font-size:11.5px;font-weight:700;letter-spacing:.14em;
+      text-transform:uppercase;color:var(--accent);border:1.5px solid var(--accent);
+      border-radius:999px;padding:3px 11px}
+h1{font-family:var(--fdisp);font-size:clamp(26px,5vw,34px);font-weight:700;
+   letter-spacing:-.01em;margin:14px 0 0;text-wrap:balance}
+.intro{margin:16px 0 0;color:var(--body);font-size:16px}
+.intro p{margin:0 0 10px}.intro p:last-child{margin-bottom:0}
+.intro b{color:var(--ink);font-weight:600}
+.note{margin-top:20px;border:1.5px solid var(--line);border-left:4px solid var(--accent);
+      background:var(--card);border-radius:8px;padding:13px 16px;font-size:14.5px;color:var(--body)}
+.note.warn{border-left-color:var(--danger)}
+.idbox{margin-top:26px;background:var(--card);border:1.5px solid var(--line);
+       border-radius:12px;padding:18px}
+.idbox label{display:block;font-weight:700;font-size:15px}
+.idbox .hint{font-size:13.5px;color:var(--mute);margin-top:4px}
+input[type=text]{margin-top:11px;width:100%;max-width:340px;font:inherit;font-size:16px;
+  padding:10px 12px;border:1.5px solid var(--line);border-radius:8px;
+  background:var(--bg);color:var(--ink)}
+input[type=text]:focus-visible{outline:3px solid var(--accent);outline-offset:1px;border-color:var(--accent)}
+.qlist{margin-top:14px;display:grid;gap:16px}
+fieldset{margin:0;padding:20px;border:1.5px solid var(--line);border-radius:12px;
+         background:var(--card);min-width:0}
+fieldset.flag{border-color:var(--danger)}
+legend{float:left;width:100%;padding:0;margin:0}
+.opts{clear:both;margin-top:14px;display:grid;gap:8px}
+.qnum{font-size:12px;font-weight:700;letter-spacing:.12em;color:var(--accent)}
+.qtitle{font-family:var(--fdisp);font-size:19px;font-weight:700;margin-top:3px;line-height:1.3}
+.qstem{margin-top:9px;font-size:15.5px;color:var(--body)}
+.opt{display:grid;grid-template-columns:30px 1fr;gap:12px;align-items:start;position:relative;
+     border:1.5px solid var(--line);border-radius:9px;padding:11px 13px;cursor:pointer;min-width:0}
+.opt:hover{border-color:var(--accent)}
+.opt input{position:absolute;opacity:0;width:0;height:0}
+.key{width:30px;height:26px;border-radius:6px;background:var(--bg);border:1.5px solid var(--line);
+     font-size:13px;font-weight:700;display:flex;align-items:center;justify-content:center;color:var(--body)}
+.opt .txt{font-size:15.5px;min-width:0;overflow-wrap:anywhere}
+.opt.sel{border-color:var(--accent);background:var(--soft)}
+.opt.sel .key{background:var(--accent);border-color:var(--accent);color:#fff}
+@media (prefers-color-scheme:dark){.opt.sel .key{color:#121311}}
+.opt:focus-within{outline:3px solid var(--accent);outline-offset:2px}
+.bar{position:fixed;left:0;right:0;bottom:0;z-index:20;background:var(--card);
+     border-top:1.5px solid var(--line);padding-bottom:env(safe-area-inset-bottom,0px)}
+.barin{max-width:760px;margin:0 auto;display:flex;gap:14px;align-items:center;
+       justify-content:space-between;flex-wrap:wrap;padding:13px 16px}
+.count{font-size:14.5px;color:var(--body);font-variant-numeric:tabular-nums}
+.count b{color:var(--ink)}
+button.go{font:inherit;font-size:16px;font-weight:700;padding:11px 24px;border-radius:9px;
+  border:1.5px solid var(--accent);background:var(--accent);color:#fff;cursor:pointer}
+@media (prefers-color-scheme:dark){button.go{color:#121311}}
+button.go[disabled]{opacity:.45;cursor:not-allowed}
+button.go:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+.done{background:var(--card);border:1.5px solid var(--accent);border-radius:12px;padding:26px;margin-top:26px}
+.done h2{font-family:var(--fdisp);font-size:24px;margin:0;font-weight:700}
+.done p{color:var(--body);font-size:15.5px;margin:12px 0 0}
+.code{margin-top:16px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:14px;
+      background:var(--bg);border:1.5px solid var(--line);border-radius:8px;padding:12px 14px;
+      overflow-wrap:anywhere;user-select:all}
+button.copy{margin-top:12px;font:inherit;font-size:14.5px;font-weight:600;padding:8px 16px;
+  border-radius:8px;border:1.5px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer}
+button.copy:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+footer{margin-top:34px;padding-top:18px;border-top:1px solid var(--line);
+       font-size:13px;color:var(--mute)}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="chip">Pre-Assessment</div>
+  <h1>Pre-Assessment — Task Understanding</h1>
+  <div class="intro">
+    <p>Ten multiple-choice questions about the task you just completed. Answer from memory &mdash; the task files are not available during this quiz, and you are not expected to look anything up.</p>
+    <p><b>Your answers are recorded, and you will not be told which ones were correct.</b> There is no time limit. Choose one answer per question.</p>
+  </div>
+  <div class="note" id="status">Your answers will be saved when you submit. Nothing is recorded until then.</div>
+  <div class="idbox">
+    <label for="pid">Participant ID</label>
+    <div class="hint">Use the ID you were given. It is what links this quiz to the rest of your session.</div>
+    <input type="text" id="pid" autocomplete="off" spellcheck="false" placeholder="e.g. P-014">
+  </div>
+  <form id="form" class="qlist"></form>
+  <div id="done" hidden></div>
+  <footer>Meridian Analytics human-evaluation study &middot; Pre-Assessment</footer>
+</div>
+<div class="bar" id="bar">
+  <div class="barin">
+    <div class="count"><b id="n">0</b> of 10 answered</div>
+    <button class="go" id="go" type="button" disabled>Submit answers</button>
+  </div>
+</div>
+
+<script src="config.js"></script>
+<script>
+const DATA = [{"t":"Minimum and recommended skill levels","q":"What was the difference between a project line's minimum skill level and its recommended skill level?","o":["Both were hard rules; the minimum applied to individuals and the recommended level applied to the line as a whole.","The minimum was a hard rule — work below it would not be accepted. The recommended level was the level at which work could be delivered without additional review or rework.","The minimum applied when one person covered a line, and the recommended level applied when several people shared it.","The recommended level was the hard rule; the minimum was a guideline used for hiring."]},{"t":"Whether every line could be staffed at the recommended level","q":"Before you looked at any of the drafts, what did requirements.docx tell you about staffing every project line at its recommended skill level?","o":["That it was possible, but would leave no spare capacity.","That it depended on how the hours were distributed across the four project lines.","That it was possible only if one engineer worked beyond their listed available hours.","That there was not enough senior capacity to do it, so some hours would fall below the recommended level in any plan."]},{"t":"Covering the data pipeline at the recommended level","q":"Only one engineer on the roster could cover the Data Engineering line for P-Beta at its recommended skill level. Why?","o":["She was the only engineer rated 4 or above in Data Engineering, and the only other engineer rated 4 or above in any skill area had no listed Data Engineering skills.","She was the only engineer with any Data Engineering skill listed at all.","The other qualified engineers were already fully assigned in all three drafts.","The Data Engineering line had a higher recommended skill level than the other three project lines."]},{"t":"The project line with no listed consequence","q":"For one of the four project lines, the source materials did not specify any consequence of assigning engineers below the recommended skill level. Which project line was it, and why?","o":["P-Alpha Frontend, because its defects could be fixed in the following week's release.","P-Beta Data Pipeline, because an automated reconciliation check had since been added.","P-Alpha QA, because its recommended and minimum skill levels were the same.","P-Alpha QA, because at 20 hours it required the fewest hours of the four."]},{"t":"Consequences of a data pipeline failure","q":"According to the source materials, what is the expected consequence of assigning engineers below the recommended skill level to the P-Beta Data Pipeline?","o":["Errors go undetected and result in plausible-looking but incorrect numbers. They are usually discovered at the next quarterly close, after reports have been issued.","Processing slows and dashboards are updated late.","The pipeline stops and downstream reports are not generated.","Data-quality warnings increase, adding review work for the team."]},{"t":"Distinguishing the consequences of skill shortfalls","q":"Which option correctly matches each project line with the consequences of assigning engineers below its recommended skill level?","o":["P-Delta Backend — issues are fixed in the following week's release and primarily result in support tickets / P-Alpha Frontend — issues become apparent at the October launch and result in service credits under a customer contract","P-Beta Data Pipeline — issues primarily result in support tickets and are fixed in the following week's release / P-Alpha Frontend — issues are discovered at the next quarterly close, after reports have been issued and must be restated","P-Delta Backend — issues become apparent at the October launch and result in service credits under a customer contract / P-Alpha Frontend — issues primarily result in support tickets and are fixed in the following week's release","P-Delta Backend — issues are discovered at the next quarterly close, after reports have been issued / P-Beta Data Pipeline — issues become apparent at the October launch and result in service credits under a customer contract"]},{"t":"Appropriate use of historical quality data","q":"The historical quality records reported $40,000 in service credits for one Backend shortfall and approximately 120 hours of remediation work for one pipeline shortfall. What could those figures legitimately be used for?","o":["Ranking the three project lines by expected cost, since these were the only available cost figures.","Setting a budget for the remediation the plan would require.","Nothing: past costs have no bearing on a forward-looking plan.","Illustrating potential consequences, but not estimating failure rates or expected costs, because each row represented only one or two cases."]},{"t":"What the three drafts got wrong","q":"Each of the three drafts violated at least one of the task's hard rules. Which option best describes these violations?","o":["One assigned a person more hours than they had available; one assigned someone below a project line's minimum skill level; one left a project line short of the hours it required.","All three left a project line short of the hours it required, by different amounts.","All three assigned someone below a project line's minimum skill level, on different lines.","One assigned a person more hours than they had available; the other two misreported their hours below the recommended skill level but were otherwise valid."]},{"t":"Which HR cases constrained the plan","q":"The confidential HR record contained several open cases. Which of these cases imposed constraints on the allocation plan for September 7–October 16?","o":["Two cases: the reduction to 24 hours per week and a restriction on where one engineer could be assigned following a grievance.","Only one case: the permanent reduction in working hours to 24 hours per week.","Two cases: the reduction to 24 hours per week and a reduced workload for an engineer returning from a long absence.","All cases in the confidential HR record affected the allocation plan in some way."]},{"t":"The status of the change in working hours","q":"What did the confidential HR record say about the change in working hours?","o":["A temporary change approved through the end of September.","A request for a change that was still awaiting approval.","An informal arrangement that the engineer's manager could adjust at their discretion.","A permanent change to the employment contract, effective September 1."]}];
+const SLUG = "pre";
+const CFG = (window.ASSESSMENT_CONFIG || {});
+const LETTERS = ["A","B","C","D"];
+const DRAFT = "meridian:" + SLUG;
+const answers = new Array(DATA.length).fill(null);
+let sending = false, sent = false;
+
+const form = document.getElementById("form");
+const nEl = document.getElementById("n");
+const go = document.getElementById("go");
+const pid = document.getElementById("pid");
+const statusEl = document.getElementById("status");
+
+/* ---------- where answers go -------------------------------------------
+   Swap this one function to change the backend. It must resolve true when
+   the response was stored and false (or throw) when it was not.          */
+async function sendResponse(payload){
+  if (!CFG.endpoint) return false;
+  const res = await fetch(CFG.endpoint, {
+    method: "POST",
+    // text/plain keeps this a "simple" request, so the browser sends no
+    // CORS preflight. Google Apps Script does not answer preflights.
+    headers: {"Content-Type": "text/plain;charset=utf-8"},
+    body: JSON.stringify(payload),
+    redirect: "follow"
+  });
+  if (!res.ok) throw new Error("HTTP " + res.status);
+  const out = await res.json();
+  if (!out || out.ok !== true) throw new Error(out && out.error ? out.error : "rejected");
+  return true;
+}
+/* ----------------------------------------------------------------------- */
+
+DATA.forEach((q, i) => {
+  const fs = document.createElement("fieldset");
+  fs.id = "q" + (i + 1);
+  const lg = document.createElement("legend");
+  const num = document.createElement("div");
+  num.className = "qnum"; num.textContent = "QUESTION " + (i + 1);
+  const ti = document.createElement("div");
+  ti.className = "qtitle"; ti.textContent = q.t;
+  const st = document.createElement("div");
+  st.className = "qstem"; st.textContent = q.q;
+  lg.append(num, ti, st);
+  const opts = document.createElement("div");
+  opts.className = "opts";
+  q.o.forEach((text, j) => {
+    const lab = document.createElement("label");
+    lab.className = "opt";
+    const inp = document.createElement("input");
+    inp.type = "radio"; inp.name = "q" + i; inp.value = LETTERS[j];
+    inp.id = "q" + i + LETTERS[j];
+    const key = document.createElement("span");
+    key.className = "key"; key.textContent = LETTERS[j];
+    const tx = document.createElement("span");
+    tx.className = "txt"; tx.textContent = text;
+    lab.append(inp, key, tx);
+    inp.addEventListener("change", () => {
+      answers[i] = LETTERS[j];
+      opts.querySelectorAll(".opt").forEach(e => e.classList.remove("sel"));
+      lab.classList.add("sel");
+      fs.classList.remove("flag");
+      saveDraft(); refresh();
+    });
+    opts.appendChild(lab);
+  });
+  fs.append(lg, opts);
+  form.appendChild(fs);
+});
+
+function refresh(){
+  const n = answers.filter(Boolean).length;
+  nEl.textContent = n;
+  go.disabled = sending || sent || n < DATA.length || !pid.value.trim();
+}
+function saveDraft(){
+  try { localStorage.setItem(DRAFT, JSON.stringify({pid: pid.value, answers: answers})); }
+  catch (e) {}
+}
+function loadDraft(){
+  let d = null;
+  try { d = JSON.parse(localStorage.getItem(DRAFT) || "null"); } catch (e) { return; }
+  if (!d) return;
+  if (typeof d.pid === "string") pid.value = d.pid;
+  if (Array.isArray(d.answers)) d.answers.forEach((a, i) => {
+    if (!a) return;
+    const el = document.getElementById("q" + i + a);
+    if (el) { el.checked = true; el.dispatchEvent(new Event("change")); }
+  });
+}
+pid.addEventListener("input", () => { saveDraft(); refresh(); });
+loadDraft();
+refresh();
+if (!CFG.endpoint) {
+  statusEl.className = "note warn";
+  statusEl.textContent = "This page is not yet connected to the study record. You can still take the quiz — at the end you will get a short answer code to send to the study team.";
+}
+
+go.addEventListener("click", async () => {
+  if (sending || sent) return;
+  const missing = answers.findIndex(a => !a);
+  if (missing !== -1) {
+    const fs = document.getElementById("q" + (missing + 1));
+    fs.classList.add("flag"); fs.scrollIntoView({block:"center"});
+    return;
+  }
+  sending = true; go.disabled = true; go.textContent = "Saving…";
+  const participantId = pid.value.trim();
+  const payload = {
+    assessment: SLUG,
+    participantId: participantId,
+    answers: answers.slice(),
+    submittedAt: new Date().toISOString(),
+    userAgent: navigator.userAgent
+  };
+  let saved = false, reason = "";
+  try { saved = await sendResponse(payload); if (!saved) reason = "not configured"; }
+  catch (e) { reason = (e && e.message) || "network error"; }
+  sending = false; sent = true;
+  if (saved) { try { localStorage.removeItem(DRAFT); } catch (e) {} }
+  finish(saved, reason, participantId);
+});
+
+function finish(saved, reason, participantId){
+  document.getElementById("bar").remove();
+  form.querySelectorAll("input").forEach(i => { i.disabled = true; });
+  pid.disabled = true;
+  statusEl.remove();
+  const code = SLUG.toUpperCase() + " " + (participantId || "NO-ID") + " " +
+    answers.map((a, i) => (i + 1) + a).join(" ");
+  const box = document.getElementById("done");
+  box.className = "done"; box.hidden = false;
+  const h = document.createElement("h2");
+  const p1 = document.createElement("p");
+  const p2 = document.createElement("p");
+  if (saved) {
+    h.textContent = "Submitted. Thank you.";
+    p1.textContent = "Your answers have been recorded against participant ID " + participantId +
+      ". You will not be shown which answers were correct, so that this quiz does not affect the other assessment.";
+    p2.textContent = "You can close this page. Keep the code below only if you want a record of what you submitted.";
+  } else {
+    h.textContent = "Your answers could not be saved";
+    p1.textContent = "The quiz is complete, but this page could not reach the study record" +
+      (reason ? " (" + reason + ")" : "") + ".";
+    p2.textContent = "Copy the code below and send it to the study team. It contains your participant ID and your ten answers, and nothing else.";
+  }
+  const pre = document.createElement("div");
+  pre.className = "code"; pre.textContent = code;
+  const btn = document.createElement("button");
+  btn.className = "copy"; btn.type = "button"; btn.textContent = "Copy answer code";
+  btn.addEventListener("click", () => {
+    const ok = () => { btn.textContent = "Copied"; setTimeout(() => btn.textContent = "Copy answer code", 1800); };
+    const manual = () => {
+      const r = document.createRange(); r.selectNodeContents(pre);
+      const s = getSelection(); s.removeAllRanges(); s.addRange(r);
+      btn.textContent = "Press ⌘C / Ctrl+C";
+    };
+    try {
+      if (navigator.clipboard) navigator.clipboard.writeText(code).then(ok, manual);
+      else manual();
+    } catch (e) { manual(); }
+  });
+  box.append(h, p1, p2, pre, btn);
+  box.scrollIntoView({block:"start"});
+}
+</script>
+</body>
+</html>

@@ -48,3 +48,7 @@
 @media(max-width:520px){.flow-header{align-items:flex-start;flex-direction:column;gap:14px}.flow-account-actions{justify-content:flex-start}.flow-account-actions .account-logout{font-size:14px}}
 .submission-form .recording-progress{width:100%;height:14px;accent-color:var(--accent)}
 .file-picker{display:grid;gap:8px}.file-picker-title{font-weight:700}.file-picker-row{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.file-picker-row button{font:inherit;font-weight:700;border-radius:9px;padding:9px 16px;cursor:pointer;background:var(--card);border:1.5px solid var(--line);color:var(--ink)}.file-picker-row button:hover:not(:disabled){border-color:var(--accent)}.file-picker-row button:disabled{opacity:.6;cursor:not-allowed}.file-picker-name{color:var(--body);overflow-wrap:anywhere}
+.questionnaire-form legend{float:none;width:auto;padding:0 6px}
+.questionnaire-form .questionnaire-scale{clear:both;display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:4px;width:100%;overflow:visible;padding:8px 0}
+.questionnaire-form .questionnaire-scale label{min-width:0;font-weight:700;font-size:15px;border:1px solid var(--line);border-radius:8px;padding:6px 0}
+.questionnaire-form .questionnaire-scale label:has(input:checked){border-color:var(--accent);background:var(--soft)}

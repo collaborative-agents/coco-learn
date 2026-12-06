@@ -1,69 +1,38 @@
-# Post-assessment — Task Understanding
+# Assessment site
 
-A standalone ten-question quiz taken by participants **after** the budget reduction task,
-with no access to the task files. Answers are recorded; no score is shown, so that
-this quiz cannot teach a participant before they sit the other assessment.
+Standalone task and questionnaire website. The companion `pre-assessment` and
+`post-assessment` branches host the two assessment forms.
 
-Plain static site: `index.html` plus `config.js`. No build step, no framework.
+## Participant flow
 
-## Deploy to Vercel
+- An administrator provisions an account using the participant's Prolific ID.
+- The participant signs in and changes the initial password before proceeding.
+- The site presents instructions and a task brief, records server-side start and
+  finish timestamps, then presents ten multiple-choice questions.
+- Question answers and task progress are stored in MongoDB. Administrators can
+  view participant status and question text from either site's dashboard.
 
-1. Import this repository at <https://vercel.com/new>.
-2. Framework preset: **Other**. Leave the build command and output directory empty.
-3. Deploy.
+Reference-file downloads, answer-sheet and interaction-log uploads, and
+screen-recording submission are not implemented. Do not use the site for a
+real study until these requirements and the study protocol are settled.
 
-Every push to `main` redeploys.
+## Configuration and deployment
 
-## Connect it to the response sheet
+The site uses Vercel serverless functions and the Node.js MongoDB driver. Set
+`MONGODB_URI`, `MONGODB_DB`, `ADMIN_SESSION_SECRET` and `ADMIN_PASSWORD_HASH`
+as deployment environment variables. Never commit their values or other secrets.
+Use the same database for both sites. Each site maintains its own login cookie.
+`ADMIN_PASSWORD_HASH` is a random hex salt, a colon, and a 64-byte scrypt hash
+encoded as hex. Use a strong administrator password and a random session secret.
 
-Until `config.js` has an endpoint the page runs in fallback mode: it works, but
-instead of saving it shows participants an answer code to send on by hand.
+The site uses a shared initial participant password that must be changed on first
+sign-in. It cannot prevent someone who knows a participant's ID from claiming
+the account first. Resolve this risk before deploying to study participants.
 
-1. Follow the setup steps at the top of `apps-script/Code.gs`.
-2. Put the Web app URL in `config.js`:
+Use `npm ci` and `npm test` with Node.js 22. Tests mock MongoDB and do not replace
+testing the real deployment. When changing questions, keep the corresponding
+section of `assessment-questions.json` in sync with `DATA` in `index.html`.
 
-   ```js
-   window.ASSESSMENT_CONFIG = {
-     endpoint: "https://script.google.com/macros/s/AKfyc.../exec"
-   };
-   ```
-
-3. Commit and push. Open the site and check that the banner reads
-   "Your answers will be saved when you submit."
-
-Both assessments can share one Apps Script and one spreadsheet — the script
-writes `pre` and `post` into separate tabs. Use the same URL in both repositories.
-
-## Changing the backend later
-
-`sendResponse()` near the top of the script block in `index.html` is the only
-place that knows where answers go. It receives the payload below and resolves
-`true` on success:
-
-```json
-{
-  "assessment": "post",
-  "participantId": "P-014",
-  "answers": ["A","B","C","D","A","B","C","D","A","B"],
-  "submittedAt": "2026-12-04T10:21:33.000Z",
-  "userAgent": "..."
-}
-```
-
-To move to Supabase, or to the study portal API, replace that one function.
-Nothing else in the page depends on the backend.
-
-## Editing the questions
-
-Questions live in the `DATA` array inside `index.html`. Each entry is
-`{t: title, q: stem, o: [four options]}`, in display order. **The file holds no
-answer key** — correct answers are kept outside the site, so a participant who
-reads the page source learns nothing from it.
-
-## Notes
-
-- Answers in progress are kept in `localStorage`, so reloading mid-quiz does not
-  lose them. They are cleared once a submission is saved.
-- The page is `noindex, nofollow` and sends no referrer.
-- Submit stays disabled until a participant ID is entered and all ten questions
-  are answered.
+The legacy `apps-script` directory is retained for historical reference; current
+submissions go through `/api/submit`, not Google Sheets. Earlier spreadsheet
+responses are not automatically migrated to MongoDB.

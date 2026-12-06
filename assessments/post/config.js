@@ -3,5 +3,5 @@
    Vercel redeploys. Leaving it empty puts the page in fallback mode: it still
    works, but participants get an answer code to send manually instead. */
 window.ASSESSMENT_CONFIG = {
-  endpoint: ""
+  endpoint: "/api/submit"
 };

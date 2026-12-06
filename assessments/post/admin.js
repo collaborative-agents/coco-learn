@@ -1,0 +1,63 @@
+window.renderAssessmentAdmin = async (panel, logout) => {
+  const el = (tag, cls, text) => { const node = document.createElement(tag); if (cls) node.className = cls; if (text !== undefined) node.textContent = text; return node; };
+  panel.textContent = ''; panel.className = 'admin-panel';
+  const header = el('header','admin-header');
+  const heading = el('div'); heading.append(el('span','account-eyebrow','COCO LEARN · ADMIN'),el('h1',null,'Assessment dashboard'),el('p','account-description','Review the questions and follow each participant’s progress.'));
+  header.append(heading,logout); panel.append(header);
+  const nav = el('nav','admin-nav'); nav.setAttribute('aria-label','Admin pages');
+  const progressButton = el('button','admin-tab','Participant progress'); progressButton.type = 'button';
+  const questionsButton = el('button','admin-tab','Assessment questions'); questionsButton.type = 'button';
+  const usersButton = el('button','admin-tab','Create participant'); usersButton.type = 'button';
+  nav.append(progressButton,questionsButton,usersButton); panel.append(nav);
+  const content = el('section','admin-content'); content.setAttribute('aria-live','polite'); panel.append(content);
+  const select = active => { for(const b of [progressButton,questionsButton,usersButton]) b.setAttribute('aria-current',b===active?'page':'false'); };
+  let activeView = 0;
+  async function progress() {
+    const view = ++activeView;
+    select(progressButton); content.textContent = 'Loading participant progress…';
+    try {
+      const r=await fetch('/api/admin-responses'); const data=await r.json();
+      if (view !== activeView) return;
+      if (!r.ok || !data.ok) throw new Error(data.error || 'Could not load participant progress.');
+      content.textContent=''; content.append(el('h2','admin-section-title','Participant progress'),el('p','admin-help','Task timing is recorded from Start task until Finish task. Questionnaires are marked Submitted after they are sent.'));
+      if (data.truncated) content.append(el('p','admin-warning','Showing at most 5,000 users and 5,000 recent submissions.'));
+      const people=new Map();
+      for(const user of data.users || []) people.set(user.username,{username:user.username});
+      for(const row of data.responses || []) { if(!row.participantId || !['pre','post'].includes(row.assessment)) continue; if(!people.has(row.participantId)) people.set(row.participantId,{username:row.participantId}); const p=people.get(row.participantId); if(!p[row.assessment]) p[row.assessment]=row; }
+      for(const task of data.tasks || []){if(!task.username||!['pre','post'].includes(task.assessment))continue;if(!people.has(task.username))people.set(task.username,{username:task.username});people.get(task.username)[task.assessment+'Task']=task;}
+      if(!people.size){content.append(el('p','admin-empty','No participants yet.'));return;}
+      const container=el('div','results-card'); const table=el('table','results-table');
+      const head=el('tr'); for(const text of ['Username','Pre-assessment','Post-assessment','Answers']) head.append(el('th',null,text)); table.append(head);
+      for(const p of [...people.values()].sort((a,b)=>a.username.localeCompare(b.username))){
+        const tr=el('tr'); tr.append(el('td',null,p.username));
+        for(const part of ['pre','post']) {const td=el('td');const t=p[part+'Task'];const status=p[part]?'Questions submitted':t?.endedAt?'Task finished':t?.startedAt?'Task in progress':'Not started';td.append(el('span',p[part]?'status-badge complete':'status-badge pending',status));if(t?.startedAt){const end=t.endedAt?new Date(t.endedAt):null;const minutes=end?Math.round((end-new Date(t.startedAt))/60000):null;td.append(el('div','admin-date',end?`Task time: ${minutes} min`:'Started '+new Date(t.startedAt).toLocaleString()));}tr.append(td);}
+        const td=el('td'); const details=el('details'); details.append(el('summary',null,'View answers'));
+        for(const part of ['pre','post'])details.append(el('p','admin-answer',`${part.toUpperCase()}: ${p[part]?.answers?.join(', ') || 'Not submitted'}`)); td.append(details); tr.append(td); table.append(tr);
+      }
+      container.append(table); content.append(container);
+    }catch(err){if(view===activeView)content.textContent=err.message || 'Could not load participant progress.';}
+  }
+  function users(){
+    ++activeView;select(usersButton);content.textContent='';content.append(el('h2','admin-section-title','Create participant'),el('p','admin-help','Create an account using the participant’s Prolific ID. They must change the initial password when they first sign in.'));
+    const card=el('section','flow-card');const form=el('form');form.id='login-form';const label=el('label',null,'Prolific ID');const input=el('input');input.name='username';input.required=true;input.minLength=3;input.maxLength=64;input.placeholder='Participant Prolific ID';label.append(input);
+    const button=el('button','account-primary','Create participant');button.type='submit';const feedback=el('p','flow-error');feedback.setAttribute('role','status');form.append(label,button,feedback);card.append(form);content.append(card);
+    form.addEventListener('submit',async e=>{e.preventDefault();button.disabled=true;feedback.textContent='';try{const r=await fetch('/api/admin-users',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:input.value})});const data=await r.json();if(!r.ok||!data.ok)throw Error(data.error||'Could not create participant.');feedback.textContent=`Account created for ${data.username}. Initial password: upskilling.`;form.reset();}catch(err){feedback.textContent=err.message||'Could not create participant.';}finally{button.disabled=false;}});
+  }
+  async function questions(){
+    const view = ++activeView;
+    select(questionsButton); content.textContent='Loading assessment questions…';
+    try{
+      const r=await fetch('/assessment-questions.json'); if(!r.ok)throw new Error('Could not load questions.'); const data=await r.json();
+      if (view !== activeView) return;
+      content.textContent=''; content.append(el('h2','admin-section-title','Assessment questions'),el('p','admin-help','Review the questions and answer options shown to participants.'));
+      const choices=el('div','question-switch'); const list=el('div','admin-questions');
+      function showPart(part){
+        list.textContent=''; for(const b of choices.children)b.setAttribute('aria-pressed',String(b.dataset.part===part));
+        (data[part] || []).forEach((q,i)=>{const card=el('article','admin-question');card.append(el('span','admin-question-number',`QUESTION ${i+1}`),el('h3',null,q.t),el('p',null,q.q));const ol=el('ol');ol.type='A';for(const option of q.o || [])ol.append(el('li',null,option));card.append(ol);list.append(card);});
+      }
+      for(const part of ['pre','post']){const b=el('button','admin-tab',part==='pre'?'Pre-assessment':'Post-assessment');b.type='button';b.dataset.part=part;b.addEventListener('click',()=>showPart(part));choices.append(b);}
+      content.append(choices,list); showPart('pre');
+    }catch(err){if(view===activeView)content.textContent=err.message || 'Could not load questions.';}
+  }
+  progressButton.addEventListener('click',progress); questionsButton.addEventListener('click',questions); usersButton.addEventListener('click',users); await progress();
+};

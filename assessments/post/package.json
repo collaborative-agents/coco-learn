@@ -1,0 +1,1 @@
+{"private":true,"type":"module","dependencies":{"mongodb":"^6.17.0"},"scripts":{"test":"node --experimental-test-module-mocks --test tests/*.test.js"}}

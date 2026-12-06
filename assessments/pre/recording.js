@@ -7,9 +7,11 @@ window.showRecordingUpload = async ({assessment}) => {
   let status;
   try{status=await api({action:'status'});}catch(e){wrap.append(make('h1','Unable to load your upload page'),make('p',e.message,'flow-error'));const retry=make('button','Try again','account-primary');retry.type='button';retry.addEventListener('click',()=>window.showRecordingUpload({assessment}));wrap.append(retry);return;}
   if(status.complete){
-    wrap.append(make('h1','Assessment complete'));
-    const card=make('section',null,'flow-card');
-    card.append(make('p','Your multiple-choice answers, questionnaire and screen recording have been saved. Thank you — you may close this page.'));
+    const hero=make('section',null,'celebrate');hero.setAttribute('role','status');
+    const confetti=make('div',null,'celebrate-confetti');confetti.setAttribute('aria-hidden','true');['🎉','🎊','✨','🎈','🥳','🎉','✨','🎊'].forEach((c,i)=>{const e=make('span',c);e.style.setProperty('--i',i);confetti.append(e);});
+    hero.append(confetti,make('div','🏆','celebrate-trophy'),make('h1','Congratulations! 🎉'),make('p','You have completed the assessment!','celebrate-lead'),make('p','Your answers, questionnaire and screen recording have all been saved. Thank you so much for your time and effort — we really appreciate it. 🙏'),make('p','You may now close this page.'));
+    wrap.append(hero);
+    const card=make('section',null,'flow-card');card.append(make('h2','Your uploaded recording'));
     const list=make('ul');for(const r of status.recordings)list.append(make('li',`${r.filename} (${fmt(r.size)})`));card.append(list);
     const again=make('button','Upload a different recording','account-secondary');again.type='button';again.addEventListener('click',form);
     const actions=make('div',null,'account-actions');actions.append(again);card.append(actions);wrap.append(card);return;

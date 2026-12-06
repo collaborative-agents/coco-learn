@@ -197,3 +197,16 @@ def test_nudge_outcomes_reach_the_judge_prompt():
         assert "ABSTAINED" in prompt
 
     asyncio.run(scenario())
+
+
+def test_idle_time_reaches_the_judge_prompt():
+    detector = _detector(interval=60)
+    prompt = detector._build_judge_user_prompt(
+        problem_statement="Grade quiz 1",
+        recent_observations=[],
+        conversation_history=[],
+        now=time.time(),
+        input_idle_seconds=250.4,
+    )
+    assert "<input_activity>" in prompt
+    assert "for 250s" in prompt

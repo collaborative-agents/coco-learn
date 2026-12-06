@@ -10,6 +10,10 @@ A description of what the user is working on (e.g., "finding papers", "drafting 
 The most recent OBSERVER report, captured moments before this call. Use it as the up-to-date anchor for what the user is doing right now.
 </current_state>
 
+<input_activity>
+How long the user has gone without keyboard, click, or scroll input. Idle time alone is never evidence of struggle: the user may be reading, watching a video, thinking, away from the desk, or waiting for an AI tool to respond. Treat a long idle time as supporting evidence only when the current state also shows a blocker (e.g., an unresolved error, or the same stuck state held across reports). The block is absent when unavailable.
+</input_activity>
+
 <observation_history>
 A time-ordered list of prior OBSERVER JSON reports, oldest first. Each entry is labeled [i] t-Xs, where X is how many seconds ago the observation was made. Each entry may include an applying_ai_output field ("yes"/"no") indicating whether the user pasted or applied AI-generated content. Each report contains:
 - "observation": description of screen activity over time

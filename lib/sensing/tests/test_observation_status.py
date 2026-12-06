@@ -57,6 +57,21 @@ def test_judge_intervention_is_marked_for_desktop_filtering():
     assert event["teaching_depth"] == "reinforce"
 
 
+def test_pause_observation_follows_the_observer_verdict():
+    processor = _broadcast_test_processor()
+    observation = json.dumps(
+        {
+            "status": "progress",
+            "user_intent": "Waiting for an AI reply",
+        }
+    )
+
+    processor._broadcast_observation("pause", observation)
+
+    event = processor._obs_subscribers[0].get_nowait()
+    assert event["status"] == "progress"
+
+
 def test_ambient_observation_is_not_marked_as_judge_approved():
     processor = _broadcast_test_processor()
     observation = json.dumps(

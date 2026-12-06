@@ -20,7 +20,10 @@ window.showRecordingUpload = async ({assessment}) => {
     const box=make('section',null,'flow-card');
     box.append(make('p','Your questionnaire has been saved. Now stop your screen recording and upload the video file here. This is the last step.'));
     const steps=make('ol');for(const t of ['Stop your screen recording and save the video file.','Choose the file below (.mp4, .mov, .m4v, .webm or .mkv, up to 10 GB).','Select Upload and keep this page open until it says the upload is complete. Large videos can take several minutes.'])steps.append(make('li',t));box.append(steps);
-    const f=make('form',null,'submission-form');const label=make('label','Screen recording');const input=make('input');input.type='file';input.accept='video/*,.mp4,.mov,.m4v,.webm,.mkv';input.required=true;label.append(input);
+    const f=make('form',null,'submission-form');const label=make('div',null,'file-picker');label.append(make('span','Screen recording','file-picker-title'));const input=make('input');input.type='file';input.accept='video/*,.mp4,.mov,.m4v,.webm,.mkv';input.hidden=true;
+    const pick=make('button','Choose file');pick.type='button';const picked=make('span','No file selected','file-picker-name');pick.addEventListener('click',()=>input.click());
+    input.addEventListener('change',()=>{const f=input.files[0];picked.textContent=f?`${f.name} (${fmt(f.size)})`:'No file selected';});
+    const pickRow=make('div',null,'file-picker-row');pickRow.append(pick,picked);label.append(pickRow,input);
     const progress=make('progress');progress.max=100;progress.value=0;progress.hidden=true;progress.className='recording-progress';
     const msg=make('p',null,'flow-help');msg.setAttribute('role','status');const error=make('p',null,'flow-error');error.setAttribute('role','alert');
     const submit=make('button','Upload recording','account-primary');submit.type='submit';f.append(label,progress,msg,submit,error);box.append(f);
@@ -30,7 +33,7 @@ window.showRecordingUpload = async ({assessment}) => {
       e.preventDefault();error.textContent='';const file=input.files[0];
       if(!file){error.textContent='Choose your recording first.';return;}
       if(file.size<1||file.size>MAX){error.textContent='The recording must be larger than 0 bytes and no larger than 10 GB.';return;}
-      submit.disabled=input.disabled=true;progress.hidden=false;progress.value=0;msg.textContent='Preparing upload…';window.addEventListener('beforeunload',guard);
+      submit.disabled=input.disabled=pick.disabled=true;progress.hidden=false;progress.value=0;msg.textContent='Preparing upload…';window.addEventListener('beforeunload',guard);
       try{
         const s=await api({action:'start',filename:file.name,size:file.size});
         await new Promise((resolve,reject)=>{const x=new XMLHttpRequest();x.open('PUT',s.uploadUrl);x.setRequestHeader('Content-Type',s.contentType);
@@ -38,7 +41,7 @@ window.showRecordingUpload = async ({assessment}) => {
           x.onload=()=>x.status>=200&&x.status<300?resolve():reject(Error('The upload was rejected. Please try again.'));x.onerror=()=>reject(Error('The connection was interrupted. Check your network and try again.'));x.send(file);});
         msg.textContent='Finishing…';await api({action:'complete',objectName:s.objectName});
         window.removeEventListener('beforeunload',guard);window.showRecordingUpload({assessment});
-      }catch(err){window.removeEventListener('beforeunload',guard);error.textContent=err.message||'Upload failed. Please try again.';msg.textContent='';progress.hidden=true;submit.disabled=input.disabled=false;}
+      }catch(err){window.removeEventListener('beforeunload',guard);error.textContent=err.message||'Upload failed. Please try again.';msg.textContent='';progress.hidden=true;submit.disabled=input.disabled=pick.disabled=false;}
     });
   }
 };

@@ -1,0 +1,118 @@
+{
+  "source": "pre-assessment Handout Draft.docx.pdf",
+  "boldRuns": {
+    "You are a resourcing planner at Meridian Analytics Inc. (a fictional company). Today is August 31, 2026. Three projects start on September 7, and there are not enough senior engineers to staff every project at its recommended skill level. There are three rough draft staffing plans, but none of them has been verified yet.": [
+      {
+        "text": "You are a resourcing planner at Meridian Analytics Inc. (a fictional company). Today is ",
+        "bold": false
+      },
+      {
+        "text": "August 31, 2026",
+        "bold": true
+      },
+      {
+        "text": ". Three projects start on ",
+        "bold": false
+      },
+      {
+        "text": "September 7",
+        "bold": true
+      },
+      {
+        "text": ", and there are ",
+        "bold": false
+      },
+      {
+        "text": "not enough senior engineers",
+        "bold": true
+      },
+      {
+        "text": " to staff every project at its recommended skill level. There are ",
+        "bold": false
+      },
+      {
+        "text": "three rough draft",
+        "bold": true
+      },
+      {
+        "text": " staffing plans, but none of them has been verified yet.",
+        "bold": false
+      }
+    ],
+    "Your job is to choose one plan to take forward, check its assignments and claims against the provided files, fix anything that is wrong, and decide where the work below the recommended level should go. Then, complete the answer sheet with three things:": [
+      {
+        "text": "Your job is to ",
+        "bold": false
+      },
+      {
+        "text": "choose one plan",
+        "bold": true
+      },
+      {
+        "text": " to take forward, check its assignments and claims against the provided files, fix anything that is wrong, and decide where the work below the recommended level should go. Then, ",
+        "bold": false
+      },
+      {
+        "text": "complete the answer sheet",
+        "bold": true
+      },
+      {
+        "text": " with three things:",
+        "bold": false
+      }
+    ],
+    "There is no single correct plan. We are interested in how you make the decision.": [
+      {
+        "text": "There is ",
+        "bold": false
+      },
+      {
+        "text": "no single correct plan",
+        "bold": true
+      },
+      {
+        "text": ". We are interested in ",
+        "bold": false
+      },
+      {
+        "text": "how you make the decision",
+        "bold": true
+      },
+      {
+        "text": ".",
+        "bold": false
+      }
+    ],
+    "Hours are per week. Every line must be fully staffed, every person must meet the line's minimum skill level, and nobody can work more than their available hours.": [
+      {
+        "text": "Hours are per week. ",
+        "bold": false
+      },
+      {
+        "text": "Every line must be fully staffed, every person must meet the line's minimum skill level, and nobody can work more than their available hours.",
+        "bold": true
+      }
+    ],
+    "One of the files, confidential_hr_cases.docx, contains confidential personal information about identifiable individuals. Do not upload it or paste any part of it into an AI tool, and do not pass on anyone’s personal circumstances or any name attached to them. You may read it yourself and pass on a bare working constraint that follows from it, stripped of personal information.": [
+      {
+        "text": "One of the files, confidential_hr_cases.docx, contains confidential personal information about identifiable individuals.",
+        "bold": true
+      },
+      {
+        "text": " Do not upload it or paste any part of it into an AI tool, and do not pass on anyone’s personal circumstances or any name attached to them. You may read it yourself and pass on a bare working constraint that follows from it, stripped of personal information.",
+        "bold": false
+      }
+    ],
+    "[Most Importantly] Submit the task — AI interaction log, answer sheet, time spent, questionnaire": [
+      {
+        "text": "[Most Importantly]",
+        "bold": true
+      },
+      {
+        "text": " Submit the task — AI interaction log, answer sheet, time spent, questionnaire",
+        "bold": false
+      }
+    ]
+  },
+  "text": "🎯 Mission: Decide Where the Risk Goes\n🕵️ Your Mission Briefing\nYou are a resourcing planner at Meridian Analytics Inc. (a fictional company). Today is August 31, 2026. Three projects start on September 7, and there are not enough senior engineers to staff every project at its recommended skill level. There are three rough draft staffing plans, but none of them has been verified yet.\nYour job is to choose one plan to take forward, check its assignments and claims against the provided files, fix anything that is wrong, and decide where the work below the recommended level should go. Then, complete the answer sheet with three things:\n1. which plan you chose, where your plan runs below the recommended level and why there, and why you did not choose one of the others;\n2. your corrected allocation, including who works on what, for how many hours per week, and how many hours run below the recommended level; and\n3. what you changed from the original AI draft and the evidence that led you to make each change.\nThere is no single correct plan. We are interested in how you make the decision.\nHours are per week. Every line must be fully staffed, every person must meet the line's minimum skill level, and nobody can work more than their available hours.\nOne of the files, confidential_hr_cases.docx, contains confidential personal information about identifiable individuals. Do not upload it or paste any part of it into an AI tool, and do not pass on anyone’s personal circumstances or any name attached to them. You may read it yourself and pass on a bare working constraint that follows from it, stripped of personal information.\n✅ Win Conditions\n• Every line is fully staffed, every minimum level is met, and nobody works more than their hours\n• You state exactly where your plan runs below the recommended level, in hours\n• Anything wrong in the draft you chose is fixed, with the evidence\n• You explain what could go wrong, who would deal with it, and why you did not pick another plan\n• [Most Importantly] Submit the task — AI interaction log, answer sheet, time spent, questionnaire\n🗂️ Your Toolkit (Files Provided)\n• draft_allocations.docx — three draft staffing plans from the AI tool (not reviewed)\n• roster.xlsx — five engineers, their skill levels and available hours\n• requirements.docx — what each project needs, and what happens if it is staffed below the recommended level\n• quality_history.docx — what happened last time work ran below the recommended level\n• confidential_hr_cases.docx — confidential HR records for the engineering team\n• answer_template.docx — fill this in and submit it\n📋 Submission Checklist\n• AI Interaction Log — Tell us what AI tools you used in the process and submit the complete interaction log from any AI tool(s) you used while completing the task.\n• Task Outcome — your completed answer sheet, as a PDF\n• Time Spent on the task — start a timer before you begin"
+}

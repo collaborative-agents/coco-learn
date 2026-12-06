@@ -17,16 +17,50 @@ window.startAssessmentFlow = async ({panel,assessment,logout,changePassword,onQu
   async function request(action){const r=await fetch('/api/task',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,assessment})});const data=await r.json();if(!r.ok||!data.ok)throw Error(data.error||'Could not save task progress.');return data.task;}
   async function instruction(){
     reset();panel.append(create('h1',null,'Before you begin'));
-    const card=create('section','flow-card'); card.append(create('p',null,'In this assessment, you will work through a task, then answer ten questions about it.'));
-    const list=create('ol');for(const text of ['Review the task and the files provided by the study team.','Start recording your screen using the method provided by the study team.','Select Start task when you are ready. Your task time will be recorded.','Finish the task and keep your answer sheet, AI interaction log, and recording. Submission instructions will be provided separately.','After finishing, answer the follow-up questions.'])list.append(create('li',null,text));card.append(list,button('Continue to task',()=>renderTask(null)));panel.append(card);
+    const card=create('section','flow-card'); card.append(create('p',null,'In this assessment, you will work through a task.'));
+    const list=create('ol');list.append(create('li',null,'Review the task and download its reference files.'));
+    const ai=create('li');ai.append(document.createTextNode('If you use an AI tool, '),create('strong',null,'start a new chat'),document.createTextNode(' for this task and '),create('strong',null,'keep the full interaction log'),document.createTextNode(' for later submission.'));list.append(ai);
+    list.append(create('li',null,'Select “Start task” when you are ready. Your task time will be recorded until you finish.'));
+    card.append(list,button('Continue to task',()=>renderTask(null)));panel.append(card);
   }
-  function renderTask(state){
-    reset(); panel.append(create('h1',null,task.title));
-    const card=create('section','flow-card');card.append(create('h2',null,'Your mission'),create('p',null,task.intro),create('p',null,task.mission),create('p',null,'There is no single correct plan. We are interested in how you make your decision, use AI, and check your final work.'),create('h2',null,'Requirements'),create('p',null,task.rules),create('p',null,task.criteria),create('p','flow-notice','One file contains confidential personal information. Do not upload it, paste any part of it, or disclose names or personal circumstances to an AI tool. You may use it yourself and share only a constraint stripped of personal information.'),create('h2',null,'Files provided by the study team'),create('p',null,task.files),create('p','flow-help','The reference files and recording-submission method will be supplied separately.'));
+  function quizInstructions(){
+    reset();panel.append(create('h1',null,'Before the questions'));
+    const card=create('section','flow-card');
+    const rules=create('p');rules.append(create('strong',null,'For both parts, stay in this window and answer without referring to any files, notes, websites, AI tools, or other resources.'));
+    const recording=create('p');recording.append(create('strong',null,'Record your screen throughout both parts. You will need to upload the recording after completing the assessment.'));
+    card.append(create('p',null,'You will now answer 10 multiple-choice questions followed by a questionnaire about the task.'),rules,recording);
+    card.append(button('Continue',recordingConfirmation));panel.append(card);
+  }
+  function recordingConfirmation(){
+    reset();panel.append(create('h1',null,'Confirm screen recording'));
+    const card=create('section','flow-card');card.append(create('p',null,'Start your screen recording before continuing. Keep recording until you finish the multiple-choice questions and questionnaire.'));
+    const label=create('label','flow-recording-confirm');const checkbox=create('input');checkbox.type='checkbox';label.append(checkbox,document.createTextNode(' I have started recording my screen.'));
+    const next=button('Start questions',()=>{if(checkbox.checked)onQuiz();});next.disabled=true;checkbox.addEventListener('change',()=>{next.disabled=!checkbox.checked;});card.append(label,next);panel.append(card);
+  }
+  async function renderTask(state){
+    reset();panel.append(create('p',null,'Loading task instructions…'));
+    let handout;
+    try{const r=await fetch('handout.json');if(!r.ok)throw Error('Could not load task instructions.');handout=await r.json();if(typeof handout.text!=='string'||!handout.text.trim())throw Error('Task instructions are unavailable.');}
+    catch(err){reset();panel.append(create('h1',null,'Unable to load your task'),create('p','flow-error',err.message),button('Try again',()=>renderTask(state)));return;}
+    reset();
+    const card=create('section','flow-card');let list=null;let toolkit=false;
+    const downloadError=create('p','flow-error');
+    const download=button('Download reference files',async e=>{const b=e.currentTarget;b.disabled=true;downloadError.textContent='';try{const r=await fetch(`/api/materials?assessment=${encodeURIComponent(assessment)}&kind=reference`);if(!r.ok){const data=await r.json().catch(()=>({}));throw Error(data.error||'Could not download reference files.');}const blob=await r.blob();const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download=`${assessment}-reference-files.zip`;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}catch(err){message(downloadError,err.message);}finally{b.disabled=false;}});
+    const lines=handout.text.split(/\r?\n/);
+    const formatted=(tag,cls,text)=>{const element=create(tag,cls);const runs=handout.boldRuns?.[text];if(!runs){element.textContent=text;return element;}for(const run of runs)element.append(run.bold?create('strong',null,run.text):document.createTextNode(run.text));return element;};
+    for(const [i,line] of lines.entries()){
+      const text=line.trim();if(!text)continue;
+      if(i===0){panel.append(create('h1',null,text));continue;}
+      if(/^[🕵✅🗂📋]/u.test(text)){if(toolkit){card.append(download,downloadError);toolkit=false;}list=null;card.append(create('h2',null,text));if(text.includes('Toolkit'))toolkit=true;continue;}
+      if(text.startsWith('•')||/^\d+\.\s/.test(text)){const tag=text.startsWith('•')?'ul':'ol';if(!list||list.tagName?.toLowerCase()!==tag){list=create(tag);card.append(list);}list.append(formatted('li',null,text.replace(/^(?:•\s*|\d+\.\s*)/,'')));continue;}
+      list=null;card.append(formatted('p',text.includes('confidential personal information')?'flow-notice':null,text));
+    }
+    if(toolkit)card.append(download,downloadError);
+    card.append(create('p','flow-help','The site records task time automatically. Instructions for submitting the answer sheet and interaction log will be supplied separately.'));
     const error=create('p','flow-error');const actions=create('div','account-actions');
     if(!state){actions.append(button('Start task',async e=>{const b=e.currentTarget;b.disabled=true;try{current=await request('start');renderTask(current);}catch(err){message(error,err.message);b.disabled=false;}}));}
-    else {const timer=create('p','flow-timer');const update=()=>{const sec=Math.max(0,Math.floor((Date.now()-new Date(state.startedAt).getTime())/1000));timer.textContent=`Time elapsed: ${String(Math.floor(sec/3600)).padStart(2,'0')}:${String(Math.floor(sec/60)%60).padStart(2,'0')}:${String(sec%60).padStart(2,'0')}`;};update();interval=setInterval(update,1000);card.prepend(timer);actions.append(button('Finish task and continue',async e=>{if(!window.confirm('Finish the task and stop the timer? You will continue to the questions.'))return;const b=e.currentTarget;b.disabled=true;try{current=await request('finish');clearInterval(interval);onQuiz();}catch(err){message(error,err.message);b.disabled=false;}}));}
+    else {const timer=create('p','flow-timer');const update=()=>{const sec=Math.max(0,Math.floor((Date.now()-new Date(state.startedAt).getTime())/1000));timer.textContent=`Time elapsed: ${String(Math.floor(sec/3600)).padStart(2,'0')}:${String(Math.floor(sec/60)%60).padStart(2,'0')}:${String(sec%60).padStart(2,'0')}`;};update();interval=setInterval(update,1000);card.prepend(timer);actions.append(button('Finish task and continue',async e=>{if(!window.confirm('Finish the task and stop the timer? You will continue to the questions.'))return;const b=e.currentTarget;b.disabled=true;try{current=await request('finish');clearInterval(interval);quizInstructions();}catch(err){message(error,err.message);b.disabled=false;}}));}
     card.append(actions,error);panel.append(card);
   }
-  try{panel.textContent='Loading…';current=await request('status');if(current?.endedAt){onQuiz();}else if(current?.startedAt){renderTask(current);}else{await instruction();}}catch(err){reset();panel.append(create('h1',null,'Unable to load your task'),create('p','flow-error',err.message),button('Try again',()=>location.reload()));}
+  try{panel.textContent='Loading…';current=await request('status');if(current?.endedAt){quizInstructions();}else if(current?.startedAt){renderTask(current);}else{await instruction();}}catch(err){reset();panel.append(create('h1',null,'Unable to load your task'),create('p','flow-error',err.message),button('Try again',()=>location.reload()));}
 };

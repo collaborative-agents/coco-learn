@@ -25,14 +25,16 @@ window.renderAssessmentAdmin = async (panel, logout) => {
       for(const user of data.users || []) people.set(user.username,{username:user.username});
       for(const row of data.responses || []) { if(!row.participantId || !['pre','post'].includes(row.assessment)) continue; if(!people.has(row.participantId)) people.set(row.participantId,{username:row.participantId}); const p=people.get(row.participantId); if(!p[row.assessment]) p[row.assessment]=row; }
       for(const task of data.tasks || []){if(!task.username||!['pre','post'].includes(task.assessment))continue;if(!people.has(task.username))people.set(task.username,{username:task.username});people.get(task.username)[task.assessment+'Task']=task;}
+      for(const q of data.questionnaires || []){if(!q.participantId||!['pre','post'].includes(q.assessment))continue;if(!people.has(q.participantId))people.set(q.participantId,{username:q.participantId});people.get(q.participantId)[q.assessment+'Questionnaire']=q;}
       if(!people.size){content.append(el('p','admin-empty','No participants yet.'));return;}
       const container=el('div','results-card'); const table=el('table','results-table');
       const head=el('tr'); for(const text of ['Username','Pre-assessment','Post-assessment','Answers']) head.append(el('th',null,text)); table.append(head);
       for(const p of [...people.values()].sort((a,b)=>a.username.localeCompare(b.username))){
         const tr=el('tr'); tr.append(el('td',null,p.username));
-        for(const part of ['pre','post']) {const td=el('td');const t=p[part+'Task'];const status=p[part]?'Questions submitted':t?.endedAt?'Task finished':t?.startedAt?'Task in progress':'Not started';td.append(el('span',p[part]?'status-badge complete':'status-badge pending',status));if(t?.startedAt){const end=t.endedAt?new Date(t.endedAt):null;const minutes=end?Math.round((end-new Date(t.startedAt))/60000):null;td.append(el('div','admin-date',end?`Task time: ${minutes} min`:'Started '+new Date(t.startedAt).toLocaleString()));}tr.append(td);}
+        for(const part of ['pre','post']) {const td=el('td');const t=p[part+'Task'];const status=p[part+'Questionnaire']?'Assessment complete':p[part]?'Questionnaire pending':t?.endedAt?'Task finished':t?.startedAt?'Task in progress':'Not started';td.append(el('span',p[part+'Questionnaire']?'status-badge complete':'status-badge pending',status));if(t?.startedAt){const end=t.endedAt?new Date(t.endedAt):null;const minutes=end?Math.round((end-new Date(t.startedAt))/60000):null;td.append(el('div','admin-date',end?`Task time: ${minutes} min`:'Started '+new Date(t.startedAt).toLocaleString()));}tr.append(td);}
         const td=el('td'); const details=el('details'); details.append(el('summary',null,'View answers'));
         for(const part of ['pre','post'])details.append(el('p','admin-answer',`${part.toUpperCase()}: ${p[part]?.answers?.join(', ') || 'Not submitted'}`)); td.append(details); tr.append(td); table.append(tr);
+        for(const part of ['pre','post']){const a=p[part+'Questionnaire']?.answers;if(a){const q=el('details');q.append(el('summary',null,`${part.toUpperCase()} questionnaire`));for(const key of ['decision','reasoning','aiUse','alternatives','challenge','ownership'])q.append(el('p',null,`${key}: ${a[key]}`));td.append(q);}}
       }
       container.append(table); content.append(container);
     }catch(err){if(view===activeView)content.textContent=err.message || 'Could not load participant progress.';}

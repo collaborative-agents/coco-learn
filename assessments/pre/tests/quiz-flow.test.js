@@ -1,0 +1,56 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import vm from 'node:vm';
+
+test('finished task shows instructions and requires recording confirmation, including on reload', async () => {
+  class Element {
+    constructor(tag) { this.tag=tag; this.children=[]; this.listeners={}; this.checked=false; this.disabled=false; }
+    set textContent(value) { this.text=value; this.children=[]; }
+    get textContent() { return this.text || ''; }
+    append(...nodes) { this.children.push(...nodes); }
+    setAttribute() {}
+    addEventListener(event, fn) { this.listeners[event]=fn; }
+    click() { if (!this.disabled && this.onclick) this.onclick({currentTarget:this}); }
+  }
+  const panel=new Element('main'); let quizOpened=false;
+  const document={createElement:tag=>new Element(tag),createTextNode:text=>({textContent:text})};
+  const window={};
+  const source=await readFile(new URL('../task-flow.js',import.meta.url),'utf8');
+  vm.runInNewContext(source,{window,document,fetch:async()=>({ok:true,json:async()=>({ok:true,task:{endedAt:'2026-01-01'}})}),clearInterval,setInterval,location:{}});
+  await window.startAssessmentFlow({panel,assessment:'pre',logout:new Element('button'),changePassword:new Element('button'),onQuiz:()=>{quizOpened=true;}});
+  const find=(node,predicate)=>predicate(node)?node:(node.children || []).map(child=>find(child,predicate)).find(Boolean);
+  assert.ok(find(panel,n=>n.textContent==='Before the questions'));
+  assert.ok(find(panel,n=>n.tag==='strong'&&n.textContent.includes('stay in this window')));
+  assert.ok(find(panel,n=>n.tag==='strong'&&n.textContent.includes('Record your screen throughout both parts')));
+  find(panel,n=>n.textContent==='Continue').click();
+  const next=find(panel,n=>n.textContent==='Start questions'); const check=find(panel,n=>n.tag==='input');
+  assert.equal(next.disabled,true); next.click(); assert.equal(quizOpened,false);
+  check.checked=true;check.listeners.change();assert.equal(next.disabled,false);next.click();assert.equal(quizOpened,true);
+});
+
+test('task screen includes the full handout and a reference download button', async () => {
+  class Element {
+    constructor(tag){this.tag=tag;this.tagName=tag.toUpperCase();this.children=[];this.listeners={};}
+    set textContent(value){this.text=value;this.children=[];}
+    get textContent(){return (this.text||'')+this.children.map(n=>n.textContent||'').join('');}
+    append(...nodes){this.children.push(...nodes);}
+    prepend(...nodes){this.children.unshift(...nodes);}
+    setAttribute(){}
+    click(){if(this.onclick)return this.onclick({currentTarget:this});}
+  }
+  const panel=new Element('main');const document={createElement:t=>new Element(t),createTextNode:t=>({textContent:t})};const window={};
+  const handout=JSON.parse(await readFile(new URL('../handout.json',import.meta.url),'utf8'));
+  const source=await readFile(new URL('../task-flow.js',import.meta.url),'utf8');
+  vm.runInNewContext(source,{window,document,fetch:async url=>url==='handout.json'?{ok:true,json:async()=>handout}:{ok:true,json:async()=>({ok:true,task:null})},clearInterval,setInterval:()=>0,location:{}});
+  await window.startAssessmentFlow({panel,assessment:'pre',logout:new Element('button'),changePassword:new Element('button'),onQuiz:()=>{}});
+  const flatten=n=>[n,...(n.children||[]).flatMap(flatten)];
+  assert.ok(flatten(panel).some(n=>n.tag==='strong'&&n.textContent==='start a new chat'));
+  assert.ok(flatten(panel).some(n=>n.tag==='strong'&&n.textContent==='keep the full interaction log'));
+  await flatten(panel).find(n=>n.textContent==='Continue to task').click();
+  const rendered=flatten(panel).map(n=>n.textContent);
+  for(const line of handout.text.split(/\r?\n/).map(s=>s.trim()).filter(Boolean))assert.ok(rendered.includes(line.replace(/^(?:•\s*|\d+\.\s*)/,'')),`missing: ${line}`);
+  assert.ok(rendered.includes('Download reference files'));
+  assert.ok(rendered.includes('Start task'));
+  for(const runs of Object.values(handout.boldRuns))for(const run of runs.filter(r=>r.bold))assert.ok(flatten(panel).some(n=>n.tag==='strong'&&n.textContent===run.text),`missing bold: ${run.text}`);
+});

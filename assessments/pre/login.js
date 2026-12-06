@@ -42,7 +42,7 @@
     }
     if(session.mustChangePassword){changePasswordView(true);return;}
     const change=document.createElement('button');change.type='button';change.className='account-logout';change.textContent='Change password';change.addEventListener('click',()=>changePasswordView(false));
-    const onQuiz=()=>{panel.remove();wrap.hidden=false;bar.hidden=false;wrap.prepend(logoutButton(),change);window.dispatchEvent(new CustomEvent('assessment-login',{detail:session}));pid.value=session.username;pid.readOnly=true;pid.dispatchEvent(new Event('input'));};
+    const onQuiz=async()=>{try{const r=await fetch('/api/questionnaire',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({assessment:SLUG,action:'status'})});const data=await r.json();if(!r.ok||!data.ok)throw Error(data.error||'Could not load progress.');panel.remove();if(data.mcqCompleted){window.showAssessmentQuestionnaire({assessment:SLUG,completed:data.questionnaireCompleted});return;}wrap.hidden=false;bar.hidden=false;wrap.prepend(logoutButton(),change);window.dispatchEvent(new CustomEvent('assessment-login',{detail:session}));pid.value=session.username;pid.readOnly=true;pid.dispatchEvent(new Event('input'));}catch(e){alert(e.message||'Could not load progress. Please try again.');}};
     await window.startAssessmentFlow({panel,assessment:SLUG,logout:logoutButton(),changePassword:change,onQuiz});
   }
   async function submit(action) {

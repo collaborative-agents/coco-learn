@@ -116,3 +116,36 @@ it('keeps AI available before and after assessments', async () => {
   expect(deps.isAllowed()).toBe(true);
   expect(deps.deactivate).not.toHaveBeenCalled();
 });
+
+
+it.each([undefined, true, false])(
+  'keeps manual help available when proactive policy is %s',
+  (proactiveAllowed) => {
+    const access = tutoringAccessFromPolicy({
+      tutoring_allowed: true,
+      proactive_allowed: proactiveAllowed,
+    } as StudyState);
+    expect(access.tutoring_allowed).toBe(true);
+    expect(access.proactive_allowed).toBe(proactiveAllowed !== false);
+  },
+);
+
+it('applies and awaits proactive policy changes while tutoring stays allowed', async () => {
+  let proactiveAllowed = true;
+  const deps = {
+    ...setup(true).deps,
+    fetchPolicy: jest.fn(async () => ({ tutoring_allowed: true, proactive_allowed: false })),
+    applyPolicy: jest.fn(async (policy: { proactive_allowed: boolean }) => {
+      await Promise.resolve();
+      proactiveAllowed = policy.proactive_allowed;
+    }),
+    activate: jest.fn(async () => {}),
+    settled: jest.fn(() => expect(proactiveAllowed).toBe(false)),
+  };
+  const refresh = createTutoringAccessRefresher(deps);
+  await refresh();
+  expect(deps.applyPolicy).toHaveBeenCalledTimes(1);
+  expect(deps.activate).not.toHaveBeenCalled();
+  expect(deps.deactivate).not.toHaveBeenCalled();
+  expect(deps.settled).toHaveBeenCalledTimes(1);
+});

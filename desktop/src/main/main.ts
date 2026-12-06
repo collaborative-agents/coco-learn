@@ -404,7 +404,8 @@ let pendingWakeWordDetection: {
 const WAKE_WORDS = ['COCO', 'HI COCO', 'HEY COCO'] as const;
 const WAKE_WORD_MODEL = 'sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01';
 
-const isObservationPaused = () => cocoSleeping || !tutoringAllowed;
+const isObservationPaused = () => cocoSleeping || !tutoringAllowed || !proactiveAllowed;
+let proactiveAllowed = false;
 let tutoringAllowed = false;
 let currentStudyRole: StudyState['role'] | null = null;
 let adminStudentMode = false;
@@ -579,7 +580,7 @@ const proactive = createProactiveNotifications({
   recapOpen: () =>
     Boolean(sessionRecapWindow && !sessionRecapWindow.isDestroyed()),
   allowed: () => tutoringAllowed,
-  sleeping: () => cocoSleeping,
+  sleeping: () => cocoSleeping || !proactiveAllowed,
   assessmentActive: () => false,
   suspended: () => systemSuspended,
   avatarHidden: () => hideAvatarMode,
@@ -3553,7 +3554,7 @@ ipcMain.handle(
     // Combined health checks are paused while sensing is intentionally stopped.
     // The tutor remains available for manual conversations.
     if (!tutoringAllowed) throw new Error('AI tutoring is not available for this account.');
-    if (cocoSleeping) {
+    if (isObservationPaused()) {
       return { checkedAt: Date.now(), sleeping: true };
     }
     type ModelAssessment = {
@@ -4266,7 +4267,12 @@ async function setCocoSleepMode(sleeping: boolean) {
   log.info(`[Sleep] User selected ${sleeping ? 'sleep' : 'wake'}.`);
   publishCocoSleepMode();
 
-  if (sleeping) {
+  await syncObservationPolicy();
+  return { success: true, sleeping: cocoSleeping };
+}
+
+async function syncObservationPolicy(): Promise<void> {
+  if (isObservationPaused()) {
     clearAvatarInvite('ignored');
     proactive.invalidateInvite();
     latestSuggestionObservationId = undefined;
@@ -4284,8 +4290,6 @@ async function setCocoSleepMode(sleeping: boolean) {
   } else if (tutoringAllowed && isOnboardingComplete()) {
     startObserver();
   }
-
-  return { success: true, sleeping: cocoSleeping };
 }
 
 ipcMain.removeHandler('set-coco-sleep-mode');
@@ -5983,7 +5987,7 @@ const configureParticipantRouterCredential = async (
     '/api/study/me',
     'GET',
   )) as unknown as StudyState);
-  applyStudyPolicy(policy);
+  await applyStudyPolicy(policy);
   if (!tutoringAllowed) {
     delete process.env.LLM_ROUTER_API_KEY;
     return;
@@ -5995,11 +5999,15 @@ const configureParticipantRouterCredential = async (
   log.info('[Auth] participant-scoped Router credential configured');
 };
 
-function applyStudyPolicy(policy: StudyState): void {
+async function applyStudyPolicy(policy: StudyState): Promise<void> {
   currentStudyRole = policy.role;
   const access = tutoringAccessFromPolicy(policy);
   studyAccessStatus = access.status;
+  const proactiveChanged = proactiveAllowed !== access.proactive_allowed;
+  proactiveAllowed = access.proactive_allowed;
   setTutoringAllowed(access.tutoring_allowed);
+  if (proactiveChanged && tutoringAllowed && observerStarted)
+    await syncObservationPolicy();
 }
 
 async function stopTutoringForAccess(): Promise<void> {
@@ -6466,7 +6474,7 @@ const startObserver = () => {
       'next-learning-review-state.json',
     ),
     onFirstUse: async ({ startTs: todayStartTs }) => {
-      if (!tutoringAllowed) return false;
+      if (isObservationPaused()) return false;
       // Do not replace something time-sensitive. Returning false leaves the
       // date unhandled, so the next observation retries the summary.
       if (proactive.window && !proactive.window.isDestroyed()) {

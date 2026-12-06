@@ -5,6 +5,7 @@ export function tutoringAccessFromPolicy(policy: StudyState) {
   const allowed = policy.tutoring_allowed === true;
   return {
     tutoring_allowed: allowed,
+    proactive_allowed: policy.proactive_allowed !== false,
     status: allowed ? ('allowed' as const) : ('disabled' as const),
   };
 }
@@ -13,7 +14,7 @@ interface AccessDependencies<Policy> {
   canRefresh: () => boolean;
   isAllowed: () => boolean;
   fetchPolicy: () => Promise<Policy>;
-  applyPolicy: (policy: Policy) => void;
+  applyPolicy: (policy: Policy) => void | Promise<void>;
   activate: (policy: Policy) => Promise<void>;
   deactivate: () => Promise<void>;
   setAllowed: (allowed: boolean) => void;
@@ -43,7 +44,7 @@ export function createTutoringAccessRefresher<Policy>(
         return;
       }
       const wasAllowed = deps.isAllowed();
-      deps.applyPolicy(policy);
+      await deps.applyPolicy(policy);
       if (!deps.isAllowed()) {
         await deps.deactivate();
       } else if (!wasAllowed) {

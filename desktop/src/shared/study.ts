@@ -14,6 +14,8 @@ export interface StudyState {
   user_id: string;
   role: 'super_admin' | 'admin' | 'participant';
   tutoring_allowed: boolean;
+  /** Independent from manual tutoring; omitted by older gateways. */
+  proactive_allowed?: boolean;
   pre_assessments_complete: boolean;
   training_pacing?: 'daily' | 'self_paced';
   post_assessment_unlocked?: boolean;

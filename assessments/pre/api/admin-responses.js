@@ -1,4 +1,5 @@
 import { database, isAdmin, noCache } from '../lib/server.js';
+import { gradeAnswers } from '../lib/mcq.js';
 export default async function handler(req, res) {
   noCache(res);
   if (req.method !== 'GET') return res.status(405).json({ok:false});
@@ -14,6 +15,7 @@ export default async function handler(req, res) {
       db.collection('assessment_file_status').find({}, {projection:{_id:0,participantId:1,assessment:1,noAi:1}}).limit(5001).toArray(),
       db.collection('assessment_recordings').find({status:'uploaded'}, {projection:{_id:0,participantId:1,assessment:1,objectName:1,filename:1,size:1,uploadedAt:1}}).sort({uploadedAt:-1}).limit(5001).toArray(),
     ]);
-    return res.status(200).json({ok:true, responses:rows.slice(0,5000), users:users.slice(0,5000),tasks:tasks.slice(0,5000),questionnaires:questionnaires.slice(0,5000),files:files.slice(0,10000),fileStatuses:fileStatuses.slice(0,5000),recordings:recordings.slice(0,5000),truncated:rows.length>5000 || users.length>5000 || tasks.length>5000 || questionnaires.length>5000 || files.length>10000 || fileStatuses.length>5000 || recordings.length>5000});
+    const graded=rows.map(r=>({...r,score:gradeAnswers(r.assessment,r.answers)}));
+    return res.status(200).json({ok:true, responses:graded.slice(0,5000), users:users.slice(0,5000),tasks:tasks.slice(0,5000),questionnaires:questionnaires.slice(0,5000),files:files.slice(0,10000),fileStatuses:fileStatuses.slice(0,5000),recordings:recordings.slice(0,5000),truncated:rows.length>5000 || users.length>5000 || tasks.length>5000 || questionnaires.length>5000 || files.length>10000 || fileStatuses.length>5000 || recordings.length>5000});
   } catch { return res.status(503).json({ok:false,error:'Responses are unavailable'}); }
 }

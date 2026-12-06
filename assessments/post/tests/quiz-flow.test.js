@@ -17,9 +17,11 @@ test('finished task shows instructions and requires recording confirmation, incl
   const document={createElement:tag=>new Element(tag),createTextNode:text=>({textContent:text})};
   const window={};
   const source=await readFile(new URL('../task-flow.js',import.meta.url),'utf8');
-  vm.runInNewContext(source,{window,document,fetch:async()=>({ok:true,json:async()=>({ok:true,task:{endedAt:'2026-01-01'}})}),clearInterval,setInterval,location:{}});
+  vm.runInNewContext(source,{window,document,fetch:async url=>({ok:true,json:async()=>url==='/api/submission-files'?{ok:true,outcome:'answer.pdf',interactionLog:'chat.txt',complete:true}:{ok:true,task:{endedAt:'2026-01-01'}}}),clearInterval,setInterval,location:{}});
   await window.startAssessmentFlow({panel,assessment:'pre',logout:new Element('button'),changePassword:new Element('button'),onQuiz:()=>{quizOpened=true;}});
   const find=(node,predicate)=>predicate(node)?node:(node.children || []).map(child=>find(child,predicate)).find(Boolean);
+  assert.ok(find(panel,n=>n.textContent==='Submit your task'));
+  const submitForm=find(panel,n=>n.tag==='form');await submitForm.listeners.submit({preventDefault(){}});
   assert.ok(find(panel,n=>n.textContent==='Before the questions'));
   assert.ok(find(panel,n=>n.tag==='strong'&&n.textContent.includes('stay in this window')));
   assert.ok(find(panel,n=>n.tag==='strong'&&n.textContent.includes('Record your screen throughout both parts')));

@@ -7,7 +7,7 @@ function matches(doc,query){return Object.entries(query).every(([key,value])=>va
 function collection(name){
   if(collections.has(name))return collections.get(name);
   const docs=[];const copy=x=>x?{...x}:null;
-  const c={docs,async createIndex(){},async findOne(q){return copy(docs.find(d=>matches(d,q)));},async insertOne(doc){if(name==='assessment_users'&&docs.some(d=>d.username===doc.username)){const e=new Error('duplicate');e.code=11000;throw e;}docs.push({...doc,_id:++sequence});return {insertedId:sequence};},async updateOne(q,u,o={}){let d=docs.find(x=>matches(x,q));if(!d&&o.upsert){d={...q,_id:++sequence,...u.$setOnInsert};docs.push(d);return {modifiedCount:0,upsertedCount:1};}if(!d)return {modifiedCount:0};Object.assign(d,u.$set||{});return {modifiedCount:1};},async findOneAndUpdate(q,u,o={}){let d=docs.find(x=>matches(x,q));if(!d&&o.upsert){d={...q,_id:++sequence,...u.$setOnInsert};docs.push(d);}if(!d)return null;for(const [k,v] of Object.entries(u.$inc||{}))d[k]=(d[k]||0)+v;Object.assign(d,u.$set||{});return copy(d);}};
+  const c={docs,async createIndex(){},async findOne(q){return copy(docs.find(d=>matches(d,q)));},async insertOne(doc){if(name==='assessment_users'&&docs.some(d=>d.username===doc.username)){const e=new Error('duplicate');e.code=11000;throw e;}docs.push({...doc,_id:++sequence});return {insertedId:sequence};},async updateOne(q,u,o={}){let d=docs.find(x=>matches(x,q));if(!d&&o.upsert){d={...q,_id:++sequence,...u.$setOnInsert,...u.$set};docs.push(d);return {modifiedCount:0,upsertedCount:1};}if(!d)return {modifiedCount:0};Object.assign(d,u.$set||{});return {modifiedCount:1};},async findOneAndUpdate(q,u,o={}){let d=docs.find(x=>matches(x,q));if(!d&&o.upsert){d={...q,_id:++sequence,...u.$setOnInsert};docs.push(d);}if(!d)return null;for(const [k,v] of Object.entries(u.$inc||{}))d[k]=(d[k]||0)+v;Object.assign(d,u.$set||{});return copy(d);}};
   collections.set(name,c);return c;
 }
 const db={collection};
@@ -18,6 +18,7 @@ const task=(await import('../api/task.js')).default;
 const submit=(await import('../api/submit.js')).default;
 const materials=(await import('../api/materials.js')).default;
 const questionnaire=(await import('../api/questionnaire.js')).default;
+const files=(await import('../api/submission-files.js')).default;
 async function call(handler,body,cookie){const response={statusCode:200,headers:{},setHeader(k,v){this.headers[k]=v;},status(n){this.statusCode=n;return this;},json(v){this.body=v;return this;}};await handler({method:'POST',headers:{cookie:cookie||''},body},response);return response;}
 const cookie=res=>(res.headers['Set-Cookie']||'').split(';')[0];
 test('admin-provisioned participant flow persists start and finish and protects answers',async()=>{
@@ -40,6 +41,15 @@ test('admin-provisioned participant flow persists start and finish and protects 
   assert.equal((await call(submit,answer,user)).statusCode,409);
   const finish=await call(task,{assessment:'pre',action:'finish'},user);assert.ok(finish.body.task.endedAt);
   const status=await call(task,{assessment:'pre',action:'status'},user);assert.deepEqual(status.body.task,finish.body.task);
+  assert.equal((await call(submit,{...answer},user)).statusCode,409);
+  const pdf=Buffer.from('%PDF-test').toString('base64');
+  assert.equal((await call(files,{assessment:'pre',action:'upload',kind:'outcome',filename:'answer.pdf',data:pdf},'')).statusCode,401);
+  assert.equal((await call(files,{assessment:'pre',action:'upload',kind:'outcome',filename:'answer.pdf',data:pdf},user)).statusCode,200);
+  assert.equal((await call(submit,{...answer},user)).statusCode,409);
+  assert.equal((await call(files,{assessment:'pre',action:'upload',kind:'interaction_log',filename:'chat.txt',data:Buffer.from('chat').toString('base64')},user)).body.complete,true);
+  const downloaded={statusCode:200,headers:{},setHeader(k,v){this.headers[k]=v;},status(n){this.statusCode=n;return this;},json(v){this.body=v;return this;},send(v){this.body=v;return this;}};
+  await files({method:'GET',headers:{cookie:user},query:{assessment:'pre',participantId:'prolific123',kind:'outcome'}},downloaded);assert.equal(downloaded.statusCode,401);
+  await files({method:'GET',headers:{cookie:admin},query:{assessment:'pre',participantId:'prolific123',kind:'outcome'}},downloaded);assert.deepEqual(downloaded.body,Buffer.from('%PDF-test'));
   assert.equal((await call(submit,{...answer},user)).statusCode,200);
   assert.equal(collection('assessment_responses').docs[0].participantId,'prolific123');
   assert.equal((await call(questionnaire,{assessment:'pre',action:'submit',answers:{...reflection,ownership:11}},user)).statusCode,400);
@@ -47,6 +57,12 @@ test('admin-provisioned participant flow persists start and finish and protects 
   assert.equal(collection('assessment_questionnaires').docs[0].participantId,'prolific123');
   assert.equal((await call(questionnaire,{assessment:'pre',action:'status'},user)).body.questionnaireCompleted,true);
   assert.equal((await call(questionnaire,{assessment:'pre',action:'submit',answers:reflection},'')).statusCode,401);
+  assert.equal((await call(files,{assessment:'post',action:'no_ai'},user)).statusCode,409);
+  await call(task,{assessment:'post',action:'start'},user);await call(task,{assessment:'post',action:'finish'},user);
+  assert.equal((await call(files,{assessment:'post',action:'upload',kind:'outcome',filename:'wrong.pdf',data:Buffer.from('not pdf').toString('base64')},user)).statusCode,400);
+  await call(files,{assessment:'post',action:'upload',kind:'outcome',filename:'answer.pdf',data:pdf},user);
+  const noAi=await call(files,{assessment:'post',action:'no_ai'},user);assert.equal(noAi.body.complete,true);
+  assert.equal((await call(submit,{...answer,assessment:'post'},user)).statusCode,200);
 });
 test('reference downloads require a participant and evaluation materials require admin',async()=>{
   const admin='assessment_admin='+real.createSession();

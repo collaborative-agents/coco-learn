@@ -14,6 +14,9 @@ export default async function handler(request, response) {
     if (!validSubmission(body)) return response.status(400).json({ok:false,error:'Invalid response'});
     const task=await db.collection('assessment_tasks').findOne({username:user.username,assessment:body.assessment});
     if(!task?.endedAt)return response.status(409).json({ok:false,error:'Finish the task before answering the questions.'});
+    const key={participantId:user.username,assessment:body.assessment};
+    const [outcome,log,fileStatus]=await Promise.all([db.collection('assessment_submission_files').findOne({...key,kind:'outcome'}),db.collection('assessment_submission_files').findOne({...key,kind:'interaction_log'}),db.collection('assessment_file_status').findOne(key)]);
+    if(!outcome||(!log&&!fileStatus?.noAi))return response.status(409).json({ok:false,error:'Submit the answer sheet and interaction log first.'});
     await db.collection('assessment_responses').insertOne({
       assessment: body.assessment, participantId: body.participantId,
       answers: body.answers, submittedAt: body.submittedAt || null, receivedAt: new Date()

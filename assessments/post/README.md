@@ -17,9 +17,11 @@ Reference ZIPs are provisioned in MongoDB for authenticated participants.
 Evaluation ZIPs are stored separately and accessible only to administrators;
 they are not yet used for grading. The site asks participants to confirm that
 recording has started, but does not verify or perform the recording itself.
-Answer-sheet, interaction-log, and screen-recording uploads are not implemented.
-Do not use the site for a real study until submission and protocol requirements
-are settled.
+Answer sheets and external AI interaction logs are uploaded after the task and
+stored in MongoDB, with administrator-only downloads. Each file is limited to
+3 MiB. Participants who did not use AI can indicate that instead of a log.
+Screen-recording uploads are not implemented. Do not use the site for a real
+study until recording submission and remaining protocol requirements are settled.
 
 ## Configuration and deployment
 

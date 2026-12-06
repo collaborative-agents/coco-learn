@@ -26,6 +26,8 @@ window.renderAssessmentAdmin = async (panel, logout) => {
       for(const row of data.responses || []) { if(!row.participantId || !['pre','post'].includes(row.assessment)) continue; if(!people.has(row.participantId)) people.set(row.participantId,{username:row.participantId}); const p=people.get(row.participantId); if(!p[row.assessment]) p[row.assessment]=row; }
       for(const task of data.tasks || []){if(!task.username||!['pre','post'].includes(task.assessment))continue;if(!people.has(task.username))people.set(task.username,{username:task.username});people.get(task.username)[task.assessment+'Task']=task;}
       for(const q of data.questionnaires || []){if(!q.participantId||!['pre','post'].includes(q.assessment))continue;if(!people.has(q.participantId))people.set(q.participantId,{username:q.participantId});people.get(q.participantId)[q.assessment+'Questionnaire']=q;}
+      for(const f of data.files || []){if(!f.participantId||!['pre','post'].includes(f.assessment))continue;if(!people.has(f.participantId))people.set(f.participantId,{username:f.participantId});const p=people.get(f.participantId);(p[f.assessment+'Files'] ||= []).push(f);}
+      for(const s of data.fileStatuses || []){if(people.has(s.participantId)&&['pre','post'].includes(s.assessment))people.get(s.participantId)[s.assessment+'NoAi']=s.noAi;}
       if(!people.size){content.append(el('p','admin-empty','No participants yet.'));return;}
       const container=el('div','results-card'); const table=el('table','results-table');
       const head=el('tr'); for(const text of ['Username','Pre-assessment','Post-assessment','Answers']) head.append(el('th',null,text)); table.append(head);
@@ -35,6 +37,7 @@ window.renderAssessmentAdmin = async (panel, logout) => {
         const td=el('td'); const details=el('details'); details.append(el('summary',null,'View answers'));
         for(const part of ['pre','post'])details.append(el('p','admin-answer',`${part.toUpperCase()}: ${p[part]?.answers?.join(', ') || 'Not submitted'}`)); td.append(details); tr.append(td); table.append(tr);
         for(const part of ['pre','post']){const a=p[part+'Questionnaire']?.answers;if(a){const q=el('details');q.append(el('summary',null,`${part.toUpperCase()} questionnaire`));for(const key of ['decision','reasoning','aiUse','alternatives','challenge','ownership'])q.append(el('p',null,`${key}: ${a[key]}`));td.append(q);}}
+        for(const part of ['pre','post']){const files=p[part+'Files']||[];if(files.length||p[part+'NoAi']){const section=el('details');section.append(el('summary',null,`${part.toUpperCase()} submitted files`));for(const f of files){if(f.kind==='interaction_log'&&p[part+'NoAi'])continue;const link=el('a',null,`${f.kind==='outcome'?'Answer sheet':'Interaction log'}: ${f.filename}`);link.href='/api/submission-files?'+new URLSearchParams({assessment:part,participantId:p.username,kind:f.kind});const row=el('p');row.append(link);section.append(row);}if(p[part+'NoAi'])section.append(el('p',null,'Participant reported not using AI.'));td.append(section);}}
       }
       container.append(table); content.append(container);
     }catch(err){if(view===activeView)content.textContent=err.message || 'Could not load participant progress.';}

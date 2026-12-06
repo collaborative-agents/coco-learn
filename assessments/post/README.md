@@ -20,14 +20,31 @@ recording has started, but does not verify or perform the recording itself.
 Answer sheets and external AI interaction logs are uploaded after the task and
 stored in MongoDB, with administrator-only downloads. Each file is limited to
 3 MiB. Participants who did not use AI can indicate that instead of a log.
-Screen-recording uploads are not implemented. Do not use the site for a real
-study until recording submission and remaining protocol requirements are settled.
+After the questionnaire, a final page asks the participant to upload their screen
+recording (.mp4, .mov, .m4v, .webm or .mkv, up to 10 GB). The browser uploads it
+straight to Google Cloud Storage over a resumable upload session created by
+`/api/recording`, so the video never passes through Vercel. Files land in
+`gs://coco-workflow-agent/pre-assessment/` or `post-assessment/` as
+`<participantId>_<timestamp>_<name>.<ext>`; completed uploads are listed in the
+admin dashboard. Do not use the site for a real study until the remaining
+protocol requirements are settled.
 
 ## Configuration and deployment
 
 The site uses Vercel serverless functions and the Node.js MongoDB driver. Set
 `MONGODB_URI`, `MONGODB_DB`, `ADMIN_SESSION_SECRET` and `ADMIN_PASSWORD_HASH`
-as deployment environment variables. Never commit their values or other secrets.
+as deployment environment variables. Also set `GCS_SERVICE_ACCOUNT_JSON` (a service account key as raw JSON or base64) and
+optionally `GCS_BUCKET` (default `coco-workflow-agent`) for recording uploads. Never
+commit their values or other secrets.
+
+### Recording upload bucket setup
+
+Grant the service account `Storage Object Creator` on the bucket (it needs no read
+access), and allow browser uploads from both site origins:
+
+```
+gcloud storage buckets update gs://coco-workflow-agent --cors-file=gcs-cors.json
+```
 Use the same database for both sites. Each site maintains its own login cookie.
 `ADMIN_PASSWORD_HASH` is a random hex salt, a colon, and a 64-byte scrypt hash
 encoded as hex. Use a strong administrator password and a random session secret.

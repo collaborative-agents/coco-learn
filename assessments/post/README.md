@@ -8,13 +8,18 @@ Standalone task and questionnaire website. The companion `pre-assessment` and
 - An administrator provisions an account using the participant's Prolific ID.
 - The participant signs in and changes the initial password before proceeding.
 - The site presents instructions and a task brief, records server-side start and
-  finish timestamps, then presents ten multiple-choice questions.
+  finish timestamps, then presents ten multiple-choice questions and the six
+  CoCo execution questionnaire items (five written responses and one scale).
 - Question answers and task progress are stored in MongoDB. Administrators can
   view participant status and question text from either site's dashboard.
 
-Reference-file downloads, answer-sheet and interaction-log uploads, and
-screen-recording submission are not implemented. Do not use the site for a
-real study until these requirements and the study protocol are settled.
+Reference ZIPs are provisioned in MongoDB for authenticated participants.
+Evaluation ZIPs are stored separately and accessible only to administrators;
+they are not yet used for grading. The site asks participants to confirm that
+recording has started, but does not verify or perform the recording itself.
+Answer-sheet, interaction-log, and screen-recording uploads are not implemented.
+Do not use the site for a real study until submission and protocol requirements
+are settled.
 
 ## Configuration and deployment
 

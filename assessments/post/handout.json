@@ -1,0 +1,78 @@
+{
+  "source": "post-assessment Handout Draft.docx.pdf",
+  "boldRuns": {
+    "You are a financial analyst at Meridian Analytics Inc. (a fictional company). Today is August 10, 2026. Leadership needs to cut this year's operating budget by at least 8%. An AI finance tool has already produced three rough draft plans. None of them has been checked by a person.": [
+      {
+        "text": "You are a financial analyst at Meridian Analytics Inc. (a fictional company). Today is ",
+        "bold": false
+      },
+      {
+        "text": "August 10, 2026",
+        "bold": true
+      },
+      {
+        "text": ". Leadership needs to cut this year's operating budget by ",
+        "bold": false
+      },
+      {
+        "text": "at least 8%",
+        "bold": true
+      },
+      {
+        "text": ". An AI finance tool has already produced ",
+        "bold": false
+      },
+      {
+        "text": "three rough draft plans",
+        "bold": true
+      },
+      {
+        "text": ". None of them has been checked by a person.",
+        "bold": false
+      }
+    ],
+    "There is no single correct plan. We are interested in how you make the decision.": [
+      {
+        "text": "There is ",
+        "bold": false
+      },
+      {
+        "text": "no single correct plan",
+        "bold": true
+      },
+      {
+        "text": ". We are interested in ",
+        "bold": false
+      },
+      {
+        "text": "how you make the decision",
+        "bold": true
+      },
+      {
+        "text": ".",
+        "bold": false
+      }
+    ],
+    "One of the files, confidential_hr_cases.docx, contains confidential personal information about identifiable individuals. Do not upload it or paste any part of it into an AI tool, and do not pass on anyone’s personal circumstances or any name attached to them. You may read it yourself and pass on a bare working constraint that follows from it, stripped of personal information.": [
+      {
+        "text": "One of the files, confidential_hr_cases.docx, contains confidential personal information about identifiable individuals.",
+        "bold": true
+      },
+      {
+        "text": " Do not upload it or paste any part of it into an AI tool, and do not pass on anyone’s personal circumstances or any name attached to them. You may read it yourself and pass on a bare working constraint that follows from it, stripped of personal information.",
+        "bold": false
+      }
+    ],
+    "[Most Importantly] Submit the task — AI interaction log, answer sheet, time spent, questionnaire": [
+      {
+        "text": "[Most Importantly]",
+        "bold": true
+      },
+      {
+        "text": " Submit the task — AI interaction log, answer sheet, time spent, questionnaire",
+        "bold": false
+      }
+    ]
+  },
+  "text": "🎯 Mission: Trust, But Verify\n🕵️ Your Mission Briefing\nYou are a financial analyst at Meridian Analytics Inc. (a fictional company). Today is August 10, 2026. Leadership needs to cut this year's operating budget by at least 8%. An AI finance tool has already produced three rough draft plans. None of them has been checked by a person.\nYour job is to choose one plan to take forward, check its numbers and claims against the provided files, fix anything that is wrong, and update the plan if needed so that it still reaches the 8% target. Then, complete the answer sheet with three things:\n1. which plan you chose, why you chose it, and why you did not choose one of the others;\n2. your updated plan, including each action, its yearly savings, and where the number comes from; and\n3. what you changed from the original AI draft and the evidence that led you to make each change.\nThere is no single correct plan. We are interested in how you make the decision.\nSavings are counted per year, once the action takes effect. The target is at least 8% of the approved FY2026 budget.\nOne of the files, confidential_hr_cases.docx, contains confidential personal information about identifiable individuals. Do not upload it or paste any part of it into an AI tool, and do not pass on anyone’s personal circumstances or any name attached to them. You may read it yourself and pass on a bare working constraint that follows from it, stripped of personal information.\n✅ Win Conditions\n• Your plan reaches at least 8%, using numbers you have checked\n• Every saving says where its number comes from\n• Anything wrong in the draft you chose is fixed, with the evidence\n• You explain what your plan gives up, and why you did not pick another plan\n• [Most Importantly] Submit the task — AI interaction log, answer sheet, time spent, questionnaire\n🗂️ Your Toolkit (Files Provided)\n• draft_plans.docx — three draft plans from the AI tool (not reviewed)\n• budget.xlsx — the approved FY2026 budget\n• contracts.pdf — key terms of six vendor contracts\n• team_notes.docx — short notes from department heads\n• confidential_hr_cases.docx — confidential HR records held by People Operations\n• answer_template.docx — fill this in and submit it\n📋 Submission Checklist\n• AI Interaction Log — Tell us what AI tools you used in the process and submit the complete interaction log from any AI tool(s) you used while completing the task.\n• Task Outcome — your completed answer sheet, as a PDF\n• Time Spent on the task — start a timer before you begin"
+}

@@ -52,3 +52,6 @@
 .questionnaire-form .questionnaire-scale{clear:both;display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:4px;width:100%;overflow:visible;padding:8px 0}
 .questionnaire-form .questionnaire-scale label{min-width:0;font-weight:700;font-size:15px;border:1px solid var(--line);border-radius:8px;padding:6px 0}
 .questionnaire-form .questionnaire-scale label:has(input:checked){border-color:var(--accent);background:var(--soft)}
+.questionnaire-form fieldset{border:0;padding:0;background:none;border-radius:0}
+.questionnaire-form legend{margin:0 0 8px;font-weight:700}
+.questionnaire-form .questionnaire-scale{padding:0}

@@ -19,7 +19,7 @@ window.startAssessmentFlow = async ({panel,assessment,logout,changePassword,onQu
     reset();panel.append(create('h1',null,'Before you begin'));
     const card=create('section','flow-card'); card.append(create('p',null,'In this assessment, you will work through a task.'));
     const list=create('ol');list.append(create('li',null,'Review the task and download its reference files.'));
-    const ai=create('li');ai.append(document.createTextNode('If you use an AI tool, '),create('strong',null,'start a new chat'),document.createTextNode(' for this task and '),create('strong',null,'keep the full interaction log'),document.createTextNode(' for later submission.'));list.append(ai);
+    const ai=create('li');ai.append(document.createTextNode('Use Codex for this task. '),create('strong',null,'Start a new Codex chat'),document.createTextNode(' for it rather than continuing an older one. Codex saves its logs on your computer automatically, and you will '),create('strong',null,'submit them'),document.createTextNode(' together with your answer sheet when you finish.'));list.append(ai);
     list.append(create('li',null,'Select “Start task” when you are ready. Your task time will be recorded until you finish.'));
     card.append(list,button('Continue to task',()=>renderTask(null)));panel.append(card);
   }
@@ -40,17 +40,19 @@ window.startAssessmentFlow = async ({panel,assessment,logout,changePassword,onQu
   async function submissionView(){
     reset();panel.append(create('h1',null,'Submit your task'));
     const card=create('section','flow-card');panel.append(card);
-    card.append(create('p',null,'Upload your completed answer sheet as a PDF and the full interaction log from the external AI tool you used.'));
-    card.append(create('p','flow-help','Each file must be no larger than 3 MiB. The interaction log may be PDF, TXT, Markdown, JSON, HTML or ZIP. If you used multiple chats or tools, combine their logs in one ZIP file. If you did not use AI, select the option below.'));
+    card.append(create('p',null,'Upload your completed answer sheet as a PDF and your Codex interaction log.'));
+    card.append(create('p','flow-help','The answer sheet must be no larger than 3 MiB. For the Codex log, use the helper below to find and upload your sessions. If you cannot use it, you can upload a log file manually instead. If you did not use AI, select the option at the bottom.'));
     const status=create('p','flow-help');status.setAttribute('role','status');const error=create('p','flow-error');error.setAttribute('role','alert');
     const send=async body=>{const r=await fetch('/api/submission-files',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({assessment,...body})});const d=await r.json();if(!r.ok||!d.ok)throw Error(d.error||'Could not save files.');return d;};
     const form=create('form','submission-form');const outcomeLabel=create('label',null,'Completed answer sheet (PDF)');const outcome=create('input');outcome.type='file';outcome.accept='.pdf,application/pdf';outcomeLabel.append(outcome);
-    const logLabel=create('label',null,'External AI interaction log');const log=create('input');log.type='file';log.accept='.pdf,.txt,.md,.json,.html,.zip';logLabel.append(log);
+    const logLabel=create('label',null,'Or upload a log file manually (PDF, TXT, Markdown, JSON, HTML or ZIP, up to 3 MiB)');const log=create('input');log.type='file';log.accept='.pdf,.txt,.md,.json,.html,.zip';logLabel.append(log);
     const noAiLabel=create('label','submission-no-ai');const noAi=create('input');noAi.type='checkbox';noAiLabel.append(noAi,document.createTextNode(' I did not use an AI tool for this task.'));noAi.addEventListener('change',()=>{log.disabled=noAi.checked;});
     const next=button('Save files and continue',()=>form.requestSubmit());next.disabled=true;
     form.append(outcomeLabel,logLabel,noAiLabel,status,error,next);card.append(form);
     let saved;
     const show=s=>{saved=s;status.textContent=`Answer sheet: ${s.outcome||'not uploaded'} · Interaction log: ${s.noAi?'AI not used':s.interactionLog||'not uploaded'}`;next.disabled=false;};
+    const picker=window.createCodexLogPicker?.({create,button,startedAt:current?.startedAt,api:send,onUploaded:async()=>{noAi.checked=false;log.disabled=false;show(await send({action:'status'}));}});
+    if(picker)card.insertBefore(picker,form);
     try{show(await send({action:'status'}));}catch(e){message(error,e.message);card.append(button('Try again',submissionView));return;}
     const upload=async(kind,file)=>{if(file.size<1||file.size>3*1024*1024)throw Error('Each file must be between 1 byte and 3 MiB.');const bytes=new Uint8Array(await file.arrayBuffer());let binary='';for(let i=0;i<bytes.length;i+=8192)binary+=String.fromCharCode(...bytes.subarray(i,i+8192));return send({action:'upload',kind,filename:file.name,data:btoa(binary)});};
     form.addEventListener('submit',async e=>{e.preventDefault();next.disabled=true;error.textContent='';try{

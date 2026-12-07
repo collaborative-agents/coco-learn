@@ -9,6 +9,7 @@ test('finished task shows instructions and requires recording confirmation, incl
     set textContent(value) { this.text=value; this.children=[]; }
     get textContent() { return this.text || ''; }
     append(...nodes) { this.children.push(...nodes); }
+    insertBefore(node, ref) { const i = this.children.indexOf(ref); this.children.splice(i < 0 ? this.children.length : i, 0, node); }
     setAttribute() {}
     addEventListener(event, fn) { this.listeners[event]=fn; }
     click() { if (!this.disabled && this.onclick) this.onclick({currentTarget:this}); }
@@ -47,8 +48,8 @@ test('task screen includes the full handout and a reference download button', as
   vm.runInNewContext(source,{window,document,fetch:async url=>url==='handout.json'?{ok:true,json:async()=>handout}:{ok:true,json:async()=>({ok:true,task:null})},clearInterval,setInterval:()=>0,location:{}});
   await window.startAssessmentFlow({panel,assessment:'pre',logout:new Element('button'),changePassword:new Element('button'),onQuiz:()=>{}});
   const flatten=n=>[n,...(n.children||[]).flatMap(flatten)];
-  assert.ok(flatten(panel).some(n=>n.tag==='strong'&&n.textContent==='start a new chat'));
-  assert.ok(flatten(panel).some(n=>n.tag==='strong'&&n.textContent==='keep the full interaction log'));
+  assert.ok(flatten(panel).some(n=>n.tag==='strong'&&n.textContent==='Start a new Codex chat'));
+  assert.ok(flatten(panel).some(n=>n.tag==='strong'&&n.textContent==='submit them'));
   await flatten(panel).find(n=>n.textContent==='Continue to task').click();
   const rendered=flatten(panel).map(n=>n.textContent);
   for(const line of handout.text.split(/\r?\n/).map(s=>s.trim()).filter(Boolean))assert.ok(rendered.includes(line.replace(/^(?:•\s*|\d+\.\s*)/,'')),`missing: ${line}`);

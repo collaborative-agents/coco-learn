@@ -8,6 +8,7 @@ import NotificationView from './components/NotificationView';
 import ImagePreviewView from './components/ImagePreviewView';
 import HtmlPreviewView from './components/HtmlPreviewView';
 import TrainingView from './components/TrainingView';
+import PermissionGuide from './components/onboarding/PermissionGuide';
 import OnboardingView from './components/OnboardingView';
 import SessionChatView from './components/SessionChatView';
 import SessionRecapView from './components/SessionRecapView';
@@ -27,6 +28,8 @@ if (view === 'runner-game') {
   rendered = <RunnerGameView />;
 } else if (view === 'auth') {
   rendered = <AuthView />;
+} else if (view === 'permission-guide') {
+  rendered = <PermissionGuide />;
 } else if (view === 'onboarding') {
   rendered = <OnboardingView />;
 } else if (view === 'notification') {

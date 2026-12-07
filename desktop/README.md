@@ -51,6 +51,19 @@ its active session without resetting the tutor's conversation history. Live
 screen observation requires sensing to be awake; attached screenshots can still
 be used while sleeping.
 
+### Screenshot shortcut
+
+Settings → General → Screenshot shortcut shows the current binding and lets
+participants record a replacement. The shortcut captures the display under the
+pointer and opens a preview before attaching it to chat. Preferences are saved
+locally in `capture-shortcut.json`; a conflict or save failure keeps the previous
+working binding. The chat hint follows the saved shortcut.
+
+First-run setup introduces this feature after voice activation. Participants
+choose or keep a shortcut and press it before Next becomes available. The
+practice confirms the global key event without taking or sending a screenshot.
+Changing the binding requires practicing the replacement.
+
 ### Multi-window design
 
 A single React bundle is loaded into several `BrowserWindow` instances, each routed by the `?view=` query parameter:

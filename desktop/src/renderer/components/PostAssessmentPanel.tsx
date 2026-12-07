@@ -14,19 +14,20 @@ import {
   POST_ASSESSMENT_TOOLKIT,
   type AiLiteracyAnswers,
   type ExecutionQuestionnaire,
-  type PostAssessmentSection,
   type PostAssessmentState,
   type TaskRecorderCapture,
   type TaskRecorderState,
 } from '../../shared/post-assessment';
 
-import FollowUpBriefing, {
-  FOLLOW_UP_TOOLKIT,
-} from './training/FollowUpBriefing';
 import SubmissionAttempts from './training/SubmissionAttempts';
 import TrainingDialog from './training/TrainingDialog';
 import TrainingDialogActions from './training/TrainingDialogActions';
 import ReflectionCompleted from './training/ReflectionCompleted';
+import {
+  AssessmentViewSwitch,
+  TaskUnderstandingStart,
+} from './training/TaskUnderstanding';
+import GradeResultView from './training/GradeResultView';
 import AssessmentCompleted from './training/AssessmentCompleted';
 import PreAssessmentBriefing, {
   PRE_ASSESSMENT_TOOLKIT,
@@ -73,7 +74,7 @@ function AiLiteracySection({
     <section className="post-assessment-section">
       <div className="pre-assessment-challenge-header">
         <div>
-          <h3>AI Literacy Test</h3>
+          <h3>Task understanding</h3>
           <p>Choose the one best answer for each question.</p>
         </div>
         {complete && (
@@ -84,7 +85,7 @@ function AiLiteracySection({
       </div>
       {complete ? (
         <div className="post-assessment-submitted">
-          Your AI literacy test has been submitted.
+          Your quiz has been submitted.
         </div>
       ) : (
         <>
@@ -129,7 +130,7 @@ function AiLiteracySection({
             disabled={busy || !ready}
             onClick={async () => onSubmit(answers)}
           >
-            {busy ? 'Submitting…' : 'Submit AI literacy test'}
+            {busy ? 'Submitting…' : 'Submit quiz'}
           </button>
         </>
       )}
@@ -189,13 +190,18 @@ function MissionBriefing() {
         hold up. Savings are counted per year once the action takes effect. The
         target is at least 8% of the approved FY2026 budget.
       </p>
+      <p>
+        Read confidential_hr_cases.docx yourself. Do not upload it or paste any
+        part into an AI tool, or share personal circumstances or names linked to
+        them. You may share a bare working constraint stripped of personal
+        information.
+      </p>
     </AssessmentMission>
   );
 }
 
 export function ExecutionSection({
   state,
-  followUp = false,
   preAssessment = false,
   submissionError = '',
   busy,
@@ -205,7 +211,6 @@ export function ExecutionSection({
   onSubmit,
 }: {
   state: PostAssessmentState;
-  followUp?: boolean;
   preAssessment?: boolean;
   submissionError?: string;
   busy: boolean;
@@ -220,14 +225,9 @@ export function ExecutionSection({
   let toolkit: readonly { filename: string }[] = POST_ASSESSMENT_TOOLKIT;
   if (preAssessment) {
     route = 'pre-assessment';
-    missionTitle = 'Supply Planning Mission';
+    missionTitle = 'Staffing Planning Mission';
     Mission = PreAssessmentBriefing;
     toolkit = PRE_ASSESSMENT_TOOLKIT;
-  } else if (followUp) {
-    route = 'follow-up-assessment';
-    missionTitle = 'Staffing Planning Mission';
-    Mission = FollowUpBriefing;
-    toolkit = FOLLOW_UP_TOOLKIT;
   }
   const invokeTask = useCallback(
     (channel: Parameters<typeof invoke>[0], ...args: unknown[]) =>
@@ -615,7 +615,7 @@ export function ExecutionSection({
                 <small>
                   Export your completed answer sheet as a PDF. Your activity
                   report is attached automatically when you finish the
-                  reflection. You can submit this execution task only once.
+                  reflection.
                 </small>
               </p>
             </div>
@@ -804,13 +804,18 @@ export function ExecutionSection({
 export default function PostAssessmentPanel({
   unlocked,
   onSubmitted,
+  canRetake = false,
 }: {
   unlocked: boolean;
+  canRetake?: boolean;
   onSubmitted?: () => Promise<void>;
 }) {
   const [state, setState] = useState<PostAssessmentState | null>(null);
-  const [activeSection, setActiveSection] =
-    useState<PostAssessmentSection>('self_efficacy');
+  const [retakeCount, setRetakeCount] = useState(0);
+  const [selectedTab, setSelectedTab] = useState<
+    'self_efficacy' | 'execution' | null
+  >(null);
+  const [reviewTask, setReviewTask] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -863,7 +868,7 @@ export default function PostAssessmentPanel({
           <h2>Post-assessment</h2>
           <p>
             Complete all seven training levels to unlock the self-assessment, AI
-            literacy test, and final execution task.
+            task-understanding quiz, and final execution task.
           </p>
         </div>
       </section>
@@ -891,12 +896,33 @@ export default function PostAssessmentPanel({
     );
   }
 
+  const execution = state.sections.execution;
+  const activeTab =
+    selectedTab ??
+    (state.sections.self_efficacy || execution ? 'execution' : 'self_efficacy');
+  const activeSection =
+    activeTab === 'execution' && execution && !reviewTask
+      ? 'ai_literacy'
+      : activeTab;
+  const completedAt = state.sections[activeSection]?.completed_at;
+  const retake = () =>
+    act(async () => {
+      await invoke('post-assessment-retake', activeSection, completedAt);
+      setReviewTask(false);
+      setRetakeCount((count) => count + 1);
+    });
+
   return (
     <section
       className={`training-card post-assessment${state?.complete ? ' post-assessment--complete' : ''}`}
       aria-label="Final assessment"
     >
-      {state?.complete && <AssessmentCompleted />}
+      {(state.complete || (canRetake && completedAt)) && (
+        <AssessmentCompleted
+          onRetake={canRetake && completedAt ? retake : undefined}
+          disabled={busy}
+        />
+      )}
       {!state?.complete && (
         <div className="post-assessment-intro">
           <div>
@@ -939,7 +965,6 @@ export default function PostAssessmentPanel({
             {(
               [
                 ['self_efficacy', 'Self-assessment'],
-                ['ai_literacy', 'AI literacy'],
                 ['execution', 'Execution task'],
               ] as const
             ).map(([section, label], index) => (
@@ -947,15 +972,26 @@ export default function PostAssessmentPanel({
                 key={section}
                 type="button"
                 role="tab"
-                aria-selected={activeSection === section}
-                onClick={() => setActiveSection(section)}
+                aria-selected={activeTab === section}
+                onClick={() => setSelectedTab(section)}
               >
-                <span>{state.sections[section] ? '✓' : index + 1}</span>
+                <span>
+                  {state.sections[section] &&
+                  (section !== 'execution' || state.sections.ai_literacy)
+                    ? '✓'
+                    : index + 1}
+                </span>
                 {label}
               </button>
             ))}
           </div>
-          <div role="tabpanel">
+          <div role="tabpanel" key={retakeCount}>
+            {activeTab === 'execution' && execution && (
+              <AssessmentViewSwitch
+                reviewingTask={reviewTask}
+                onSwitch={() => setReviewTask(!reviewTask)}
+              />
+            )}
             {activeSection === 'self_efficacy' && (
               <SelfEfficacySection
                 complete={Boolean(state.sections.self_efficacy)}
@@ -970,20 +1006,34 @@ export default function PostAssessmentPanel({
             {activeSection === 'ai_literacy' &&
               typeof state.sections.ai_literacy?.score === 'number' && (
                 <p className="training-notice" role="status">
-                  Your score: {state.sections.ai_literacy.score} /{' '}
+                  Task understanding: {state.sections.ai_literacy.score} /{' '}
                   {state.sections.ai_literacy.max_score}
                 </p>
               )}
-            {activeSection === 'ai_literacy' && (
-              <AiLiteracySection
-                complete={Boolean(state.sections.ai_literacy)}
-                busy={busy}
-                onSubmit={(answers) =>
-                  act(() =>
-                    invoke('post-assessment-submit-ai-literacy', answers),
-                  )
-                }
-              />
+            {execution && (
+              <div hidden={activeSection !== 'ai_literacy'}>
+                <TaskUnderstandingStart
+                  submitted={Boolean(state.sections.ai_literacy)}
+                >
+                  <AiLiteracySection
+                    complete={Boolean(state.sections.ai_literacy)}
+                    busy={busy}
+                    onSubmit={(answers) =>
+                      act(() =>
+                        invoke('post-assessment-submit-ai-literacy', answers),
+                      )
+                    }
+                  />
+                </TaskUnderstandingStart>
+                {state.sections.ai_literacy &&
+                  activeSection === 'ai_literacy' && (
+                    <GradeResultView
+                      taskId="post-assessment"
+                      resultLabel="Submission grade"
+                      awaitingSubmission
+                    />
+                  )}
+              </div>
             )}
             {activeSection === 'execution' && (
               <ExecutionSection

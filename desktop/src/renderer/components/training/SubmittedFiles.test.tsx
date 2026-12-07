@@ -21,7 +21,7 @@ it('shows download failures and allows retrying', async () => {
   const invoke = jest.fn().mockRejectedValue(new Error('File unavailable.'));
   (window as any).electron = { ipcRenderer: { invoke } };
   render(
-    <SubmittedFiles taskId="follow-up-assessment" files={['report.pdf']} />,
+    <SubmittedFiles taskId="pre-assessment" files={['report.pdf']} />,
   );
   fireEvent.click(screen.getByRole('button', { name: 'Download report.pdf' }));
   expect(await screen.findByRole('alert')).toHaveTextContent(

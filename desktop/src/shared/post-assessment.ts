@@ -94,166 +94,230 @@ export const AI_LITERACY_QUESTIONS: ChoiceQuestion[] = [
   {
     id: 1,
     question:
-      'You ask an AI tool to explain a topic you know little about. The answer is detailed, well-written, and confident. Which statement is MOST accurate?',
+      'Two of the available actions would not take effect until January 2027. How were their savings to be counted?',
     options: [
       {
         id: 'A',
-        text: 'A detailed answer is usually more accurate than a short answer.',
+        text: 'In proportion to the portion of the fiscal year remaining.',
       },
       {
         id: 'B',
-        text: 'A confident writing style does not necessarily mean the information is correct.',
+        text: 'At half their annual value, as a conservative estimate.',
       },
       {
         id: 'C',
-        text: 'AI tools only give confident answers when they have enough information.',
+        text: 'At their full annual value once the action takes effect.',
       },
       {
         id: 'D',
-        text: 'If the explanation is easy to understand, it is probably accurate.',
+        text: 'Not at all, since they fall outside FY2026.',
       },
     ],
   },
   {
     id: 2,
     question:
-      'You want AI to compare several options for purchasing new equipment for your business. Which information would be MOST useful to provide?',
+      'What did the note in budget.xlsx state about the approved budget total?',
     options: [
       {
         id: 'A',
-        text: 'The decision criteria that matter to you, such as budget, reliability, and maintenance cost.',
+        text: 'The approved figure replaces an earlier draft figure, which is no longer valid.',
       },
-      { id: 'B', text: 'Your full personal history.' },
+      {
+        id: 'B',
+        text: 'The total is provisional until the Q1 forecast is confirmed.',
+      },
       {
         id: 'C',
-        text: 'Examples of unrelated equipment you purchased in the past.',
+        text: 'The total excludes a contingency reserve already held centrally.',
       },
       {
         id: 'D',
-        text: 'Nothing—AI works best when it decides what information is relevant.',
+        text: 'Departments may reallocate spending between budget lines within the total.',
       },
     ],
   },
   {
     id: 3,
     question:
-      'You upload a document containing customer names, phone numbers, and payment information to an AI tool. What is the MOST important thing to consider first?',
+      'The drafts estimated savings of $50,400 from the CloudServe action. What does this figure represent?',
     options: [
       {
         id: 'A',
-        text: 'Whether the document is long enough for the AI to analyze.',
+        text: 'The annual cost of the contract, which is eliminated once notice is given.',
       },
       {
         id: 'B',
-        text: 'Whether the AI can make the document look more professional.',
+        text: 'A discount the vendor offers in exchange for a longer commitment.',
       },
       {
         id: 'C',
-        text: 'Whether sharing that information with the tool is appropriate and consistent with privacy requirements.',
+        text: "The gap between this vendor's quote and the next-cheapest supplier's quote.",
       },
       {
         id: 'D',
-        text: 'Whether the AI can analyze multiple customers at once.',
+        text: 'The additional cost avoided by giving notice before the contract automatically renews at a higher rate.',
       },
     ],
   },
   {
     id: 4,
     question:
-      'AI creates a good first draft of a project plan, but it assumes you have three employees available when you actually have only one. What is the BEST response?',
+      'The drafts estimated $120,000 in savings from the NimbusCompute action, which required a commitment to a $600,000 annual spending baseline. What made that commitment safe?',
     options: [
       {
         id: 'A',
-        text: 'Use the plan anyway because AI-generated plans are meant to be approximate.',
+        text: 'The reserved-capacity option could be canceled at any point during the contract term if usage fell below the committed baseline.',
       },
       {
         id: 'B',
-        text: 'Give the AI the missing constraint and ask it to revise the plan.',
+        text: 'Cloud computing usage was growing monthly, and annual spending was expected to remain at or above $600,000 even after the migration.',
       },
-      { id: 'C', text: 'Ask the AI to make the plan sound more confident.' },
+      {
+        id: 'C',
+        text: 'The 20 percent discount applied to all compute usage during the term, not only to the portion covered by the committed baseline.',
+      },
       {
         id: 'D',
-        text: 'Start over without AI because the first answer contained a mistake.',
+        text: 'NimbusCompute was the only vendor whose contract had no notice deadline, so the commitment could be revisited at any time.',
       },
     ],
   },
   {
     id: 5,
     question:
-      'You need to understand a 40-page report quickly. Which approach makes the BEST use of AI?',
+      'According to the team notes, what happens if the database migration is not finished by December 31?',
     options: [
       {
         id: 'A',
-        text: "Ask AI for the report's main points and use those as a starting point for deciding what sections you need to inspect more closely.",
+        text: "The migration contract is extended at the vendor's standard rate.",
       },
       {
         id: 'B',
-        text: 'Ask AI for a summary and assume anything it leaves out is unimportant.',
+        text: 'The project scope is revised, and the remaining work is handled internally.',
       },
-      { id: 'C', text: 'Avoid AI because it cannot work with long documents.' },
+      {
+        id: 'C',
+        text: 'Engineering incurs a late-delivery penalty under its customer contracts.',
+      },
       {
         id: 'D',
-        text: 'Ask AI to rewrite all 40 pages before reading anything.',
+        text: 'The old license renews automatically for three years at $95,000 a year.',
       },
     ],
   },
   {
     id: 6,
     question:
-      'An AI assistant asks for additional information before completing your request. What does this MOST likely mean?',
+      'Plan B proposed releasing all three CodeCraft engineers. According to the team notes, which statement about the third engineer was correct?',
     options: [
-      { id: 'A', text: 'The AI is malfunctioning.' },
+      {
+        id: 'A',
+        text: 'Their work on the API platform release was scheduled to finish at the end of October, after which they would no longer be needed.',
+      },
       {
         id: 'B',
-        text: 'Your request may be underspecified, and additional context could help it produce a more useful result.',
+        text: 'They were the most junior of the three and the easiest to replace.',
       },
-      { id: 'C', text: 'AI should never ask users questions.' },
-      { id: 'D', text: 'The task cannot be completed with AI.' },
+      {
+        id: 'C',
+        text: 'They split their time between the database migration and the API platform release.',
+      },
+      {
+        id: 'D',
+        text: 'Their contract was the only one that could be terminated individually.',
+      },
     ],
   },
   {
     id: 7,
     question:
-      "You're opening a café and ask an AI chatbot for your state's minimum wage so you can set staff pay. It gives a specific number. What is the best next step?",
+      'Each of the three draft plans had at least one error that made its stated savings unreliable. Which option best describes these errors?',
     options: [
       {
         id: 'A',
-        text: 'Use the number, since minimum wage is public information.',
+        text: 'Plan A used an outdated budget figure; Plan B omitted two discretionary spending lines; Plan C included savings from an action the contracts did not permit.',
       },
       {
         id: 'B',
-        text: "Check your state labor department's website, since AI’s result can be outdated.",
+        text: 'Plan A included a prohibited action; Plan B proposed releasing contractors committed to other work; Plan C miscalculated its savings and used an outdated budget figure.',
       },
       {
         id: 'C',
-        text: 'Add a dollar to the number in case it is slightly low.',
+        text: 'Plan A double-counted one saving; Plan B understated the number of contractors to be released; Plan C used the correct budget total but applied the wrong percentage.',
       },
       {
         id: 'D',
-        text: 'Ask the chatbot again and use the number if it matches.',
+        text: 'Plan A overstated a vendor discount; Plan B assumed a shorter notice period than the contract allowed; Plan C counted one of its savings twice.',
       },
     ],
   },
   {
     id: 8,
     question:
-      'A receptionist answers the same few questions by email every day (hours, parking, pricing). What would most improve her efficiency?',
+      'Of the cost-saving measures proposed in the drafts, which would have the least negative impact on operations?',
     options: [
       {
         id: 'A',
-        text: 'Answer the emails only once a week, all at the same time.',
+        text: 'Cutting travel and entertainment by 20 percent, since travel is discretionary by definition.',
       },
       {
         id: 'B',
-        text: 'Have an AI tool reply to every email automatically, without review.',
+        text: 'Cutting paid media by 20 percent, because it affects audience reach rather than revenue.',
       },
       {
         id: 'C',
-        text: 'Write each reply from scratch to keep the replies personal.',
+        text: 'Canceling InsightBoard, whose features overlap with those of another tool that will be retained.',
       },
       {
         id: 'D',
-        text: 'Use AI to draft reply templates she can quickly personalize.',
+        text: 'Switching the facilities contract to a cheaper service tier, since the service would continue at a lower standard.',
+      },
+    ],
+  },
+  {
+    id: 9,
+    question:
+      'The confidential HR record contained several open cases. Which of these cases made any of the proposed cost-saving measures infeasible?',
+    options: [
+      {
+        id: 'A',
+        text: 'Two cases: the receptionist position and an assistive software license funded by the help desk tools budget.',
+      },
+      {
+        id: 'B',
+        text: 'Every case in the record affected at least one of the proposed savings.',
+      },
+      {
+        id: 'C',
+        text: "Two cases: the receptionist position and a grievance that put Marketing's spending on freelancers on hold.",
+      },
+      {
+        id: 'D',
+        text: 'Only one case: the receptionist position created as a workplace accommodation.',
+      },
+    ],
+  },
+  {
+    id: 10,
+    question:
+      'What did the HR record state about the front-desk receptionist position?',
+    options: [
+      {
+        id: 'A',
+        text: 'The position itself was created as a reasonable accommodation, and no alternative position had been identified.',
+      },
+      {
+        id: 'B',
+        text: 'The employee in the position had requested a fixed work location but could be relocated elsewhere in the building.',
+      },
+      {
+        id: 'C',
+        text: 'It was under review, with a decision due before the end of 2026.',
+      },
+      {
+        id: 'D',
+        text: 'It was funded by HR & Admin and could be moved to another budget line.',
       },
     ],
   },
@@ -286,6 +350,11 @@ export const EXECUTION_QUESTIONNAIRE_QUESTIONS = [
 ] as const;
 
 export const POST_ASSESSMENT_TOOLKIT = [
+  {
+    id: 'confidential_hr_cases',
+    filename: 'confidential_hr_cases.docx',
+    label: 'Confidential HR records',
+  },
   { id: 'draft_plans', filename: 'draft_plans.docx', label: 'AI draft plans' },
   { id: 'budget', filename: 'budget.xlsx', label: 'Approved FY2026 budget' },
   { id: 'contracts', filename: 'contracts.pdf', label: 'Vendor contracts' },

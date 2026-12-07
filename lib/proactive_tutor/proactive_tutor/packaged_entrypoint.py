@@ -26,6 +26,12 @@ def main() -> None:
         memory_mcp_main()
         return
 
+    if sys.argv[1:] == ["--screenshot-question"]:
+        from proactive_tutor.screenshot_question import main as answer_question
+
+        answer_question()
+        return
+
     if sys.argv[1:2] == ["--test-model-connection"]:
         from proactive_tutor.model_connection_test import main as test_model_main
 

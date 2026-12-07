@@ -3,6 +3,19 @@
   padding: 0;
 }
 
+.pre-assessment-welcome {
+  padding: clamp(16px, 3vw, 28px);
+  border: 1px solid var(--coco-color-accent-border);
+  border-radius: var(--coco-radius-card);
+  background: var(--coco-color-surface-subtle);
+}
+
+.pre-assessment-welcome h2 { margin: 0; }
+.pre-assessment-welcome p {
+  margin: 1em 0;
+  line-height: var(--coco-leading-body);
+}
+
 .pre-assessment-intro {
   display: flex;
   align-items: center;

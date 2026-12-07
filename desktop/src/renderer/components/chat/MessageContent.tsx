@@ -66,6 +66,18 @@ const markdownComponents: React.ComponentProps<typeof Markdown>['components'] =
     },
   };
 
+export function ReplyMarkdown({ text }: { text: string }) {
+  return (
+    <Markdown
+      remarkPlugins={[remarkGfm, remarkMath]}
+      rehypePlugins={[rehypeKatex]}
+      components={markdownComponents}
+    >
+      {currencySafeMarkdown(text)}
+    </Markdown>
+  );
+}
+
 // ── Message model ──────────────────────────────────────────────────────────────
 export function TutorMessage({ text }: { text: string }) {
   const g = parseGuidance(text);
@@ -90,13 +102,7 @@ export function TutorMessage({ text }: { text: string }) {
     <div className="tutor-response">
       {(g.mainText ?? g.text) && (
         <div className="chat-markdown tutor-main-answer">
-          <Markdown
-            remarkPlugins={[remarkGfm, remarkMath]}
-            rehypePlugins={[rehypeKatex]}
-            components={markdownComponents}
-          >
-            {currencySafeMarkdown(g.mainText ?? g.text)}
-          </Markdown>
+          <ReplyMarkdown text={g.mainText ?? g.text} />
         </div>
       )}
       {g.examplePrompt && (

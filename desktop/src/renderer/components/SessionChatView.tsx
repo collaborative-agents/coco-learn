@@ -1431,7 +1431,7 @@ function SessionChatContent() {
     }
   };
 
-  // Hot-key screen capture (Cmd/Ctrl+Shift+Space) → preview thumbnail in the
+  // Configured screenshot shortcut → preview thumbnail in the
   // input bar, reusing the same pending-image strip that paste drives.
   useEffect(() => {
     const cleanup = window.electron?.ipcRenderer.on(

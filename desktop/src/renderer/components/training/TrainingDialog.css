@@ -154,7 +154,8 @@
   }
   .training-dialog .post-assessment-tabs {
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-auto-columns: minmax(0, 1fr);
+    grid-auto-flow: column;
   }
   .training-dialog .post-assessment-tabs button {
     justify-content: center;
@@ -186,6 +187,9 @@
   gap: 10px;
   flex: none;
 }
+.training-page-actions {
+  display: contents;
+}
 .training-dialog-header h2 {
   min-width: 0;
 }
@@ -200,3 +204,7 @@
   white-space: nowrap;
   cursor: pointer;
 }
+
+/* Keep the assessment view switch immediately before Close in the flex row. */
+.training-dialog-actions .assessment-view-switch { order: 1; }
+.training-dialog-actions .training-dialog-close { order: 2; }

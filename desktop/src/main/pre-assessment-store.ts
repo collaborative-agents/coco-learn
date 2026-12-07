@@ -143,16 +143,23 @@ export async function syncPreAssessmentState(
 ): Promise<PreAssessmentState> {
   const local = readPreAssessmentState(userDataPath, userId);
   // Backfill results created before server persistence was introduced.
-  const result = local.sets.A;
-  if (result)
+  const raw = await client.requestJson('/api/study/pre-assessments', 'GET');
+  let remote = stateFromServer(raw);
+  const reopened = (raw as { quiz_reopened?: boolean }).quiz_reopened;
+  if (
+    !remote.sets.A &&
+    !reopened &&
+    local.sets.A?.maxScore === SET_A_QUESTIONS.length
+  ) {
     await client.requestJson(
       '/api/study/pre-assessments/A',
       'POST',
-      submissionBody(result),
+      submissionBody(local.sets.A),
     );
-  const remote = stateFromServer(
-    await client.requestJson('/api/study/pre-assessments', 'GET'),
-  );
+    remote = stateFromServer(
+      await client.requestJson('/api/study/pre-assessments', 'GET'),
+    );
+  }
   writeState(userDataPath, userId, remote);
   return remote;
 }
@@ -236,7 +243,7 @@ export function registerPreAssessmentIpc(
         proposed = {
           set,
           score: scored.score,
-          maxScore: set === 'A' ? 8 : 4,
+          maxScore: set === 'A' ? SET_A_QUESTIONS.length : 4,
           completedAt: new Date().toISOString(),
           answers: scored.answers,
         };

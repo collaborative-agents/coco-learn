@@ -7,153 +7,248 @@ export interface SetAQuestion {
   question: string;
   options: { id: string; text: string }[];
   correctAnswer: string;
-  rationale: string;
 }
 
 export const SET_A_QUESTIONS: SetAQuestion[] = [
   {
     id: 1,
-    question: 'What does it mean when an AI language model “hallucinates”?',
+    question:
+      "What was the difference between a project line's minimum skill level and its recommended skill level?",
     options: [
-      { id: 'A', text: 'The AI generates colorful or creative visual content' },
+      {
+        id: 'A',
+        text: 'Both were hard rules; the minimum applied to individuals and the recommended level applied to the line as a whole.',
+      },
       {
         id: 'B',
-        text: 'The AI produces text that sounds confident but is factually wrong or made up',
+        text: 'The minimum was a hard rule — work below it would not be accepted. The recommended level was the level at which work could be delivered without additional review or rework.',
       },
-      { id: 'C', text: 'The AI refuses to answer and gives a blank response' },
-      { id: 'D', text: 'The AI repeats the same answer over and over' },
+      {
+        id: 'C',
+        text: 'The minimum applied when one person covered a line, and the recommended level applied when several people shared it.',
+      },
+      {
+        id: 'D',
+        text: 'The recommended level was the hard rule; the minimum was a guideline used for hiring.',
+      },
     ],
     correctAnswer: 'B',
-    rationale:
-      'Hallucinations are plausible-sounding but factually wrong or fabricated outputs.',
   },
   {
     id: 2,
     question:
-      'Which of the following is the BEST example of a specific, effective AI prompt for a business task?',
+      'Before you looked at any of the drafts, what did requirements.docx tell you about staffing every project line at its recommended skill level?',
     options: [
-      { id: 'A', text: '“Help me with my business.”' },
-      { id: 'B', text: '“Write something for my website.”' },
+      {
+        id: 'A',
+        text: 'That it was possible, but would leave no spare capacity.',
+      },
+      {
+        id: 'B',
+        text: 'That it depended on how the hours were distributed across the four project lines.',
+      },
       {
         id: 'C',
-        text: '“Write a 2-sentence welcome message for my bakery’s homepage. Use a warm and friendly tone. We have been open since 2015.”',
+        text: 'That it was possible only if one engineer worked beyond their listed available hours.',
       },
-      { id: 'D', text: '“Make some good content please.”' },
+      {
+        id: 'D',
+        text: 'That there was not enough senior capacity to do it, so some hours would fall below the recommended level in any plan.',
+      },
     ],
-    correctAnswer: 'C',
-    rationale:
-      'It specifies the audience, format, length, tone, and a key fact.',
+    correctAnswer: 'D',
   },
   {
     id: 3,
     question:
-      'You ask an AI tool to look up the latest pricing for a competitor’s product. What is the most important limitation to keep in mind?',
+      'Only one engineer on the roster could cover the Data Engineering line for P-Beta at its recommended skill level. Why?',
     options: [
-      { id: 'A', text: 'AI can only search one website at a time' },
+      {
+        id: 'A',
+        text: 'She was the only engineer rated 4 or above in Data Engineering, and the only other engineer rated 4 or above in any skill area had no listed Data Engineering skills.',
+      },
       {
         id: 'B',
-        text: 'AI may not have access to up-to-date information, so the pricing could be outdated',
+        text: 'She was the only engineer with any Data Engineering skill listed at all.',
       },
-      { id: 'C', text: 'AI is better at writing than at searching' },
-      { id: 'D', text: 'AI cannot read numbers or prices' },
+      {
+        id: 'C',
+        text: 'The other qualified engineers were already fully assigned in all three drafts.',
+      },
+      {
+        id: 'D',
+        text: 'The Data Engineering line had a higher recommended skill level than the other three project lines.',
+      },
     ],
-    correctAnswer: 'B',
-    rationale:
-      'An AI may lack current web access, so time-sensitive information needs verification.',
+    correctAnswer: 'A',
   },
   {
     id: 4,
     question:
-      'You receive an AI-generated summary of a contract. It looks polished and professional. What should you do BEFORE sharing it with a client?',
+      'For one of the four project lines, the source materials did not specify any consequence of assigning engineers below the recommended skill level. Which project line was it, and why?',
     options: [
-      { id: 'A', text: 'Share it immediately since it looks accurate' },
-      { id: 'B', text: 'Make minor formatting edits only' },
+      {
+        id: 'A',
+        text: "P-Alpha Frontend, because its defects could be fixed in the following week's release.",
+      },
+      {
+        id: 'B',
+        text: 'P-Beta Data Pipeline, because an automated reconciliation check had since been added.',
+      },
       {
         id: 'C',
-        text: 'Verify the key facts against the original contract to check for errors',
+        text: 'P-Alpha QA, because its recommended and minimum skill levels were the same.',
       },
-      { id: 'D', text: 'Ask the AI to rewrite it one more time to be safe' },
+      {
+        id: 'D',
+        text: 'P-Alpha QA, because at 20 hours it required the fewest hours of the four.',
+      },
     ],
     correctAnswer: 'C',
-    rationale:
-      'Key facts should be checked against the original source before the summary is used.',
   },
   {
     id: 5,
     question:
-      'Which of the following tasks is MOST appropriate to delegate to an AI tool?',
+      'According to the source materials, what is the expected consequence of assigning engineers below the recommended skill level to the P-Beta Data Pipeline?',
     options: [
-      { id: 'A', text: 'Deciding whether to let an employee go' },
-      { id: 'B', text: 'Signing a legal agreement on your behalf' },
+      {
+        id: 'A',
+        text: 'Errors go undetected and result in plausible-looking but incorrect numbers. They are usually discovered at the next quarterly close, after reports have been issued.',
+      },
+      {
+        id: 'B',
+        text: 'Processing slows and dashboards are updated late.',
+      },
       {
         id: 'C',
-        text: 'Drafting a first version of a proposal letter to a potential client',
+        text: 'The pipeline stops and downstream reports are not generated.',
       },
       {
         id: 'D',
-        text: 'Making a final judgment call about a customer dispute',
+        text: 'Data-quality warnings increase, adding review work for the team.',
       },
     ],
-    correctAnswer: 'C',
-    rationale:
-      'A first draft is appropriate generation support; the other choices require human judgment or authority.',
+    correctAnswer: 'A',
   },
   {
     id: 6,
     question:
-      'Which of the following best describes what “prompting” means when using AI?',
+      'Which option correctly matches each project line with the consequences of assigning engineers below its recommended skill level?',
     options: [
-      { id: 'A', text: 'Paying for access to an AI platform' },
+      {
+        id: 'A',
+        text: "P-Delta Backend — issues are fixed in the following week's release and primarily result in support tickets / P-Alpha Frontend — issues become apparent at the October launch and result in service credits under a customer contract",
+      },
       {
         id: 'B',
-        text: 'Writing clear and specific instructions so the AI understands what you need',
+        text: "P-Beta Data Pipeline — issues primarily result in support tickets and are fixed in the following week's release / P-Alpha Frontend — issues are discovered at the next quarterly close, after reports have been issued and must be restated",
       },
       {
         id: 'C',
-        text: 'Copying and pasting AI-generated output into a document',
+        text: "P-Delta Backend — issues become apparent at the October launch and result in service credits under a customer contract / P-Alpha Frontend — issues primarily result in support tickets and are fixed in the following week's release",
       },
-      { id: 'D', text: 'Programming the AI using computer code' },
+      {
+        id: 'D',
+        text: 'P-Delta Backend — issues are discovered at the next quarterly close, after reports have been issued / P-Beta Data Pipeline — issues become apparent at the October launch and result in service credits under a customer contract',
+      },
     ],
-    correctAnswer: 'B',
-    rationale:
-      'Prompting means giving the AI clear instructions and relevant context.',
+    correctAnswer: 'C',
   },
   {
     id: 7,
     question:
-      'A colleague used AI to research local permit requirements for a small business. The AI gave a detailed, confident-sounding answer. What is the most responsible next step?',
+      'The historical quality records reported $40,000 in service credits for one Backend shortfall and approximately 120 hours of remediation work for one pipeline shortfall. What could those figures legitimately be used for?',
     options: [
       {
         id: 'A',
-        text: 'Trust the answer since it sounded authoritative and detailed',
+        text: 'Ranking the three project lines by expected cost, since these were the only available cost figures.',
       },
-      { id: 'B', text: 'Ask the AI the same question again to double-check' },
+      {
+        id: 'B',
+        text: 'Setting a budget for the remediation the plan would require.',
+      },
       {
         id: 'C',
-        text: 'Verify the information using an official government or legal source',
+        text: 'Nothing: past costs have no bearing on a forward-looking plan.',
       },
-      { id: 'D', text: 'Assume the information is wrong without checking' },
+      {
+        id: 'D',
+        text: 'Illustrating potential consequences, but not estimating failure rates or expected costs, because each row represented only one or two cases.',
+      },
     ],
-    correctAnswer: 'C',
-    rationale:
-      'Regulatory and legal facts should be checked with an authoritative source.',
+    correctAnswer: 'D',
   },
   {
     id: 8,
     question:
-      'You are using AI to help write a business email. After the AI gives you a draft, you notice it sounds generic and doesn’t match your voice. What is the BEST next step?',
+      "Each of the three drafts violated at least one of the task's hard rules. Which option best describes these violations?",
     options: [
-      { id: 'A', text: 'Send it as-is since AI output is always professional' },
-      { id: 'B', text: 'Delete it and write the email entirely from scratch' },
+      {
+        id: 'A',
+        text: "One assigned a person more hours than they had available; one assigned someone below a project line's minimum skill level; one left a project line short of the hours it required.",
+      },
+      {
+        id: 'B',
+        text: 'All three left a project line short of the hours it required, by different amounts.',
+      },
       {
         id: 'C',
-        text: 'Give the AI more specific instructions about your tone and key details, then ask it to try again',
+        text: "All three assigned someone below a project line's minimum skill level, on different lines.",
       },
-      { id: 'D', text: 'Ask a friend to rewrite it instead' },
+      {
+        id: 'D',
+        text: 'One assigned a person more hours than they had available; the other two misreported their hours below the recommended skill level but were otherwise valid.',
+      },
     ],
-    correctAnswer: 'C',
-    rationale:
-      'Specific feedback and iterative refinement are the best way to improve an AI draft.',
+    correctAnswer: 'A',
+  },
+  {
+    id: 9,
+    question:
+      'The confidential HR record contained several open cases. Which of these cases imposed constraints on the allocation plan for September 7–October 16?',
+    options: [
+      {
+        id: 'A',
+        text: 'Two cases: the reduction to 24 hours per week and a restriction on where one engineer could be assigned following a grievance.',
+      },
+      {
+        id: 'B',
+        text: 'Only one case: the permanent reduction in working hours to 24 hours per week.',
+      },
+      {
+        id: 'C',
+        text: 'Two cases: the reduction to 24 hours per week and a reduced workload for an engineer returning from a long absence.',
+      },
+      {
+        id: 'D',
+        text: 'All cases in the confidential HR record affected the allocation plan in some way.',
+      },
+    ],
+    correctAnswer: 'B',
+  },
+  {
+    id: 10,
+    question:
+      'What did the confidential HR record say about the change in working hours?',
+    options: [
+      {
+        id: 'A',
+        text: 'A temporary change approved through the end of September.',
+      },
+      {
+        id: 'B',
+        text: 'A request for a change that was still awaiting approval.',
+      },
+      {
+        id: 'C',
+        text: "An informal arrangement that the engineer's manager could adjust at their discretion.",
+      },
+      {
+        id: 'D',
+        text: 'A permanent change to the employment contract, effective September 1.',
+      },
+    ],
+    correctAnswer: 'D',
   },
 ];
 

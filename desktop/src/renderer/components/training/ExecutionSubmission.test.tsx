@@ -36,7 +36,7 @@ beforeEach(() => {
   (window as any).electron = { ipcRenderer: { invoke } };
 });
 
-it.each(['pre-assessment', 'post-assessment', 'follow-up-assessment'])(
+it.each(['pre-assessment', 'post-assessment'])(
   'submits %s through a separate reflection and celebrates only after success',
   async (route) => {
     const onSubmit = jest.fn().mockResolvedValue(undefined);
@@ -44,7 +44,6 @@ it.each(['pre-assessment', 'post-assessment', 'follow-up-assessment'])(
       state,
       busy: false,
       preAssessment: route === 'pre-assessment',
-      followUp: route === 'follow-up-assessment',
       onStart: jest.fn(),
       onDownload: jest.fn(),
       onChooseAnswerSheet: jest.fn().mockResolvedValue('answer.pdf'),

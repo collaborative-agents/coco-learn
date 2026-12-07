@@ -1,3 +1,4 @@
+import RetryIcon from './training/RetryIcon';
 import type { RunnerGuide } from '../../shared/runner-tutorial';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import useWorkflowChapter from './training/useWorkflowChapter';
@@ -6,7 +7,6 @@ import useTokenChapter from './training/useTokenChapter';
 import useModelChapter from './training/useModelChapter';
 import type { StudyState } from '../../shared/study';
 import PreAssessmentPanel from './PreAssessmentPanel';
-import FollowUpAssessmentPanel from './FollowUpAssessmentPanel';
 import PostAssessmentPanel from './PostAssessmentPanel';
 import DailyReflectionForm from './training/DailyReflectionForm';
 import ReflectionCompleted from './training/ReflectionCompleted';
@@ -74,22 +74,6 @@ export default function TrainingView({
     window.electron?.ipcRenderer.sendMessage('training-panel-visible', visible);
     return () => window.electron?.ipcRenderer.sendMessage('training-panel-visible', false);
   }, [visible]);
-  const [countdownSeconds, setCountdownSeconds] = useState(0);
-  const followUp = state?.follow_up_assessment;
-  useEffect(() => {
-    if (!followUp?.unlocks_at) return undefined;
-    const receivedAt = Date.now();
-    const remaining =
-      Date.parse(followUp.unlocks_at) - Date.parse(followUp.server_now);
-    const tick = () =>
-      setCountdownSeconds(
-        Math.max(0, Math.ceil((remaining - (Date.now() - receivedAt)) / 1000)),
-      );
-    tick();
-    const timer = setInterval(tick, 1000);
-    return () => clearInterval(timer);
-  }, [followUp]);
-  const countdown = `${Math.floor(countdownSeconds / 86400)}d ${Math.floor((countdownSeconds % 86400) / 3600)}h ${Math.floor((countdownSeconds % 3600) / 60)}m ${countdownSeconds % 60}s`;
   const [notice, setNotice] = useState('');
   const [questOpen, setQuestOpen] = useState(false);
   const [questLevel, setQuestLevel] = useState(0);
@@ -171,7 +155,7 @@ export default function TrainingView({
   const [busy, setBusy] = useState(false);
   const [preAssessmentComplete, setPreAssessmentComplete] = useState(false);
   const [active, setActive] = useState<
-    'pre' | 'post' | 'follow-up' | number | null
+    'pre' | 'post' | number | null
   >(null);
   const [reflectionDayNumber, setReflectionDayNumber] = useState<number | null>(
     null,
@@ -203,13 +187,6 @@ export default function TrainingView({
     ? adminAvailable
     : state?.role === 'admin' || state?.role === 'super_admin';
   const adminMode = canUseStudentMode && !studentMode;
-  const followUpUnlocked =
-    adminMode ||
-    Boolean(
-      followUp?.unlocked &&
-        followUp.unlocks_at &&
-        Date.parse(followUp.unlocks_at) <= Date.parse(followUp.server_now),
-    );
   const trainingUnlocked = !studentExperience || preAssessmentComplete;
   const trainingComplete = Boolean(
     state?.days.length === 7 && state.days.every((day) => day.completed_at),
@@ -217,7 +194,7 @@ export default function TrainingView({
   const postAssessmentUnlocked =
     adminMode ||
     (studentMode
-      ? state?.training_pacing === 'self_paced' || trainingComplete
+      ? preAssessmentComplete && trainingComplete
       : (state?.post_assessment_unlocked ?? trainingComplete));
   const orderedDays = [...(state?.days ?? [])].sort((a, b) => a.day - b.day);
   const nextDay = orderedDays.find((day) => !day.completed_at);
@@ -269,14 +246,12 @@ export default function TrainingView({
       setActive(null);
       setReflectionDayNumber(null);
     }
-    if (active === 'follow-up' && !followUpUnlocked) setActive(null);
     if (active === 'post' && !postAssessmentUnlocked) setActive(null);
   }, [
     active,
     selectedDay,
     dayCanOpen,
     postAssessmentUnlocked,
-    followUpUnlocked,
   ]);
   function openChapter(level: number) {
     setQuestLevel(level);
@@ -336,7 +311,7 @@ export default function TrainingView({
                 try {
                   const result = await api('design-course-join', code) as WorkshopState;
                   setWorkshop(result);
-                  setNotice(result.generalSelected ? 'General training selected.' : '');
+                  setNotice('');
                   closeCodeEntry(true);
                 } catch {
                   setJoinError('Couldn’t open this training. Check your code and try again.');
@@ -369,6 +344,7 @@ export default function TrainingView({
           {(state || !hostedTrainingEnabled) && (
             <TrainingProgress
               preview={!hostedTrainingEnabled}
+              selfPaced={state?.training_pacing === 'self_paced'}
               steps={[
                 {
                   id: 'pre',
@@ -405,32 +381,9 @@ export default function TrainingView({
                   available: hostedTrainingEnabled && postAssessmentUnlocked,
                   onClick: () => setActive('post'),
                 },
-                {
-                  id: 'follow-up',
-                  label: 'Follow-up',
-                  accessibleLabel: followUpUnlocked
-                    ? 'Follow-up'
-                    : `Follow-up${followUp?.unlocks_at ? ` — unlocks in ${countdown}` : ' — unlocks after final check-in'}`,
-                  complete: Boolean(followUp?.complete),
-                  available:
-                    followUpUnlocked &&
-                    (adminMode || Boolean(followUp?.visible)),
-                  onClick: () => setActive('follow-up'),
-                },
               ]}
             />
           )}
-          <div className="training-challenge-details">
-            <details className="training-about">
-              <summary>How it works</summary>
-              <p>
-                {state?.training_pacing === 'self_paced'
-                  ? 'Complete the seven AI collaboration tasks at your own pace. Each task unlocks as soon as you finish the previous one. Take the final check-in whenever you feel ready.'
-                  : 'During the three-week AI Literacy Camp, you’ll try a new AI collaboration task each day in the first week. Start and final check-ins help you see how your skills grow.'}{' '}
-                A follow-up unlocks 14 days after your final check-in.
-              </p>
-            </details>
-          </div>
           {error && (
             <div role="alert" className="training-error">
               {/fetch failed|network|timed? ?out|abort/i.test(error)
@@ -530,20 +483,7 @@ export default function TrainingView({
               }}
             >
               {questComplete && questLevel !== 0 ? (
-                <svg
-                  width="18"
-                  height="18"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="1.8"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  aria-hidden="true"
-                >
-                  <path d="M3 11a9 9 0 1 1 2.6 7.4" />
-                  <path d="M3 4v7h7" />
-                </svg>
+                <RetryIcon />
               ) : (
                 questActionLabel
               )}
@@ -572,7 +512,7 @@ export default function TrainingView({
             onClose={() => setActive(null)}
           >
             <PreAssessmentPanel
-              required={studentExperience}
+              canRetake={adminMode}
               onCompletionChange={handlePreAssessmentCompletion}
             />
           </TrainingDialog>
@@ -582,19 +522,11 @@ export default function TrainingView({
             onClose={() => setActive(null)}
           >
             <PostAssessmentPanel
+              canRetake={adminMode}
               unlocked={postAssessmentUnlocked}
               onSubmitted={refresh}
             />
           </TrainingDialog>
-          {followUpUnlocked && (
-            <TrainingDialog
-              open={active === 'follow-up'}
-              title="Follow-up"
-              onClose={() => setActive(null)}
-            >
-              <FollowUpAssessmentPanel onSubmitted={refresh} />
-            </TrainingDialog>
-          )}
           {selectedDay && dayCanOpen(selectedDay) && (
             <TrainingDialog
               open={reflectionDayNumber === null}

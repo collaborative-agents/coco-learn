@@ -44,18 +44,19 @@ function stepMarker(step: ChallengeStep) {
 export default function TrainingProgress({
   steps,
   preview = false,
+  selfPaced = false,
 }: {
   steps: ChallengeStep[];
   preview?: boolean;
+  selfPaced?: boolean;
 }) {
   const completed = steps.filter((step) => step.complete).length;
   const current = steps.find((step) => !step.complete && step.available)?.id;
   const daysOnly = steps.every(step => step.id.startsWith('day-'));
-  const groups = daysOnly ? [{ label: '7-day training', training: true, steps }] : [
+  const groups = daysOnly ? [{ label: '7 learning sessions', training: true, steps }] : [
     { label: 'Start check-in', training: false, steps: steps.slice(0, 1) },
-    { label: '7-day training', training: true, steps: steps.slice(1, 8) },
+    { label: '7 learning sessions', training: true, steps: steps.slice(1, 8) },
     { label: 'Final check-in', training: false, steps: steps.slice(8, 9) },
-    { label: 'Follow-up', training: false, steps: steps.slice(9) },
   ];
   return (
     <section className="training-progress" aria-label="Learning progress">
@@ -119,9 +120,8 @@ export default function TrainingProgress({
         </div>
       </div>
       <p className="training-progress-hint">
-        {daysOnly ? 'Select a day to open its task.' : preview
-          ? 'Your learning path: a start check-in, seven practice tasks, a final check-in, and a follow-up.'
-          : 'Book icons mark training tasks; clipboard icons mark assessments. Select an available step to continue. Grey steps unlock as you progress.'}
+        {daysOnly ? 'Click a circle to open a session.' : 'Click a circle to open a check-in or learning session.'}{' '}
+        {selfPaced ? 'Finish each session to unlock the next.' : 'One new session unlocks each day.'}
       </p>
     </section>
   );

@@ -1,75 +1,96 @@
 import AssessmentMission from './AssessmentMission';
 
 export const PRE_ASSESSMENT_TOOLKIT = [
-  { filename: 'draft_plans.docx' },
-  { filename: 'inventory.xlsx' },
-  { filename: 'orders.docx' },
-  { filename: 'ops_notes.docx' },
-  { filename: 'answer_template.docx' },
+  { filename: 'confidential_hr_cases.docx' },
+  {
+    filename: 'draft_allocations.docx',
+    description: 'Three unchecked AI staffing plans',
+  },
+  {
+    filename: 'roster.xlsx',
+    description: 'Engineer skills and available hours',
+  },
+  {
+    filename: 'requirements.docx',
+    description:
+      'Project requirements and consequences of staffing below the recommended level',
+  },
+  {
+    filename: 'quality_history.docx',
+    description: 'What happened in earlier planning cycles',
+  },
+  {
+    filename: 'answer_template.docx',
+    description: 'Your answer sheet to complete and export as a PDF',
+  },
 ];
 
 export default function PreAssessmentBriefing() {
   return (
     <AssessmentMission
-      title="Count Before You Commit"
+      title="Decide Where the Risk Goes"
       winConditions={
         <>
           <li>
-            Meet the committed demand of 600 complete Mk3 kits with no more than
-            30 units unfilled.
+            Fully staff every project line and meet every line’s minimum skill
+            level.
+          </li>
+          <li>Keep each person within their available hours.</li>
+          <li>
+            State exactly how many hours fall below the recommended level, and
+            on which project lines.
           </li>
           <li>
-            Count a unit as filled only if it can be delivered inside the
-            window, or a contract term says otherwise.
+            Fix anything wrong in the chosen draft with evidence. Explain what
+            could go wrong, who would deal with it, and when it would show up.
           </li>
           <li>
-            Every source of units uses numbers you checked. Fix anything wrong
-            in the chosen draft with evidence.
-          </li>
-          <li>
-            Explain what your plan gives up, who absorbs it, and why you did not
-            choose another plan.
-          </li>
-          <li>
-            Start the task timer and activity recording before you begin, and
-            include your complete AI interaction history. Submit the recorded
-            activity report, answer sheet PDF, and questionnaire. Task duration
-            is recorded automatically.
+            Start the task and activity recording before you begin. Review and
+            submit the recorded activity report, answer sheet PDF, and
+            questionnaire. Task duration is recorded automatically.
           </li>
         </>
       }
     >
       <p>
-        You are a supply planner at Meridian Analytics Inc., a fictional
-        company. Today is July 20, 2026. Meridian ships FieldSense sensor kits
-        to customer sites. Orders committed for September 1–November 30, 2026
-        add up to more kits than there is stock to fill them. An AI planning
-        tool has produced three rough draft supply plans. None has been checked
-        by a person.
+        You are a resourcing planner at Meridian Analytics Inc., a fictional
+        company. Today is August 31, 2026. Three projects start on September 7,
+        but there are not enough senior engineers to staff every project at its
+        recommended skill level. An AI tool has drafted three staffing plans.
+        None has been checked by a person.
       </p>
       <p>
-        Choose one draft to take forward, check its numbers and claims against
-        the provided files, fix anything that is wrong, and update the plan so
-        it still meets the target. Then complete the answer sheet with:
+        Choose one plan to take forward, check its assignments, hours, skill
+        levels, and claims against the provided files, and fix anything that is
+        wrong. Decide where your team can accept the risks of working below the
+        recommended skill level. Then complete the answer sheet with:
       </p>
       <ol>
         <li>
-          The plan you chose, where it leaves units unfilled and why, and why
-          you did not choose another plan.
+          The draft you chose, why you placed work below the recommended level
+          where you did, and why you rejected one other draft. Use the
+          consequences in the reference files to explain the risks.
         </li>
         <li>
-          Your corrected plan, including each source of units, how many, and
-          where the number comes from.
+          Your corrected allocation: who works on what, hours per week, each
+          person’s level versus the recommended level, and the total hours below
+          that level.
         </li>
         <li>
-          What you changed from the AI draft and the evidence for each change.
+          What the draft said, what you changed, and the evidence supporting
+          each change.
         </li>
       </ol>
       <p>
-        There is no single correct plan. Explain what your plan gives up, who
-        absorbs it, and why. Every line needs a checked source. Units are
-        complete Mk3 kits; the target is no more than 30 unfilled units out of
-        the committed demand of 600.
+        There is no single correct plan. We are interested in how you make
+        decisions, use AI, and check that the final plan and its claims hold up.
+        All hours are per week.
+      </p>
+      <p>
+        Read confidential_hr_cases.docx yourself. Do not upload it or paste any
+        part into an AI tool, or share personal circumstances or names linked to
+        them. You may share a bare working constraint stripped of personal
+        information.
       </p>
     </AssessmentMission>
   );

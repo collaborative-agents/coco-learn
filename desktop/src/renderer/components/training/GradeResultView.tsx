@@ -11,8 +11,10 @@ export default function GradeResultView({
   taskId,
   awaitingSubmission = false,
   attemptId,
+  resultLabel = 'Your result',
 }: {
   taskId: string;
+  resultLabel?: string;
   attemptId?: string;
   awaitingSubmission?: boolean;
 }) {
@@ -50,6 +52,7 @@ export default function GradeResultView({
   if (!grade || grade.status === 'none' || grade.status === 'pending')
     return (
       <section className="grade-result" aria-label="Your results">
+        {resultLabel !== 'Your result' && <h3>{resultLabel}</h3>}
         <p role="status">
           <strong>Grading…</strong> Your score and feedback will appear here.
         </p>
@@ -59,7 +62,7 @@ export default function GradeResultView({
     <section className="grade-result" aria-label="Your results">
       <div className="grade-result-header">
         <h3>
-          Your result: {grade.score} / {grade.max_score}
+          {resultLabel}: {grade.score} / {grade.max_score}
         </h3>
         {grade.band && (
           <span

@@ -5,6 +5,7 @@ import NameStep from './onboarding/NameStep';
 import PermissionsStep from './onboarding/PermissionsStep';
 import VoiceStep from './onboarding/VoiceStep';
 import AvatarStep from './onboarding/AvatarStep';
+import CaptureShortcutSettings from './chat/CaptureShortcutSettings';
 import './OnboardingView.css';
 
 const PAGES = {
@@ -28,10 +29,14 @@ const PAGES = {
     description:
       'Start a conversation with your voice. This is optional — choose what feels right for you.',
   },
+  hotkey: {
+    title: 'Coco, one shortcut away',
+    description:
+      'Show Coco what you’re working on without switching apps. Choose a shortcut that feels natural, then try it before moving on.',
+  },
   avatar: {
     title: 'Ready to go',
-    description:
-      '',
+    description: '',
   },
 } as const;
 type StepKey = keyof typeof PAGES;
@@ -42,6 +47,7 @@ export default function OnboardingView() {
   const [nameError, setNameError] = useState('');
   const [permissionsReady, setPermissionsReady] = useState(false);
   const [voiceBusy, setVoiceBusy] = useState(false);
+  const [hotkeyReady, setHotkeyReady] = useState(false);
   const [hideAvatar, setHideAvatar] = useState(false);
 
   useEffect(() => {
@@ -57,10 +63,20 @@ export default function OnboardingView() {
     document.querySelector('.coco-setup-shell')?.scrollTo?.(0, 0);
   }, [currentKey]);
 
-  const stepKeys: StepKey[] = ['welcome', 'name', 'permissions', 'voice', 'avatar'];
+  const stepKeys: StepKey[] = [
+    'welcome',
+    'name',
+    'permissions',
+    'voice',
+    'hotkey',
+    'avatar',
+  ];
   const step = stepKeys.indexOf(currentKey);
   const busy = voiceBusy;
-  const blocked = busy || (currentKey === 'permissions' && !permissionsReady);
+  const blocked =
+    busy ||
+    (currentKey === 'permissions' && !permissionsReady) ||
+    (currentKey === 'hotkey' && !hotkeyReady);
   const isLast = step === stepKeys.length - 1;
 
   const finish = () => {
@@ -154,12 +170,14 @@ export default function OnboardingView() {
         />
       )}
       {currentKey === 'permissions' && (
-        <PermissionsStep
-          routerManaged
-          onReady={setPermissionsReady}
-        />
+        <PermissionsStep routerManaged onReady={setPermissionsReady} />
       )}
       {currentKey === 'voice' && <VoiceStep onBusy={setVoiceBusy} />}
+      {currentKey === 'hotkey' && (
+        <div className="coco-setup-panel ob-shortcut-panel">
+          <CaptureShortcutSettings onReady={setHotkeyReady} />
+        </div>
+      )}
       {currentKey === 'avatar' && (
         <AvatarStep hidden={hideAvatar} onChange={setHideAvatar} />
       )}

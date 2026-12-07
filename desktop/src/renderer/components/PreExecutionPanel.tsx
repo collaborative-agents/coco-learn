@@ -9,12 +9,13 @@ const invoke = (
 
 export default function PreExecutionPanel({
   onSubmitted,
-  legacyComplete,
+  onExecutionSubmitted,
 }: {
   onSubmitted: () => Promise<void>;
-  legacyComplete: boolean;
+  onExecutionSubmitted: () => void;
 }) {
   const [state, setState] = useState<PostAssessmentState | null>(null);
+  const [introSeen, setIntroSeen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -41,13 +42,11 @@ export default function PreExecutionPanel({
       setBusy(false);
     }
   };
-  if (legacyComplete)
-    return (
-      <p>
-        Your earlier start check-in is complete. You do not need to submit the
-        new execution task.
-      </p>
-    );
+  const showIntro =
+    state?.unlocked &&
+    !state.execution_started_at &&
+    !state.sections.execution &&
+    !introSeen;
   return (
     <>
       {error && (
@@ -67,7 +66,32 @@ export default function PreExecutionPanel({
       {state && !state.unlocked && (
         <p>This execution task is not available yet.</p>
       )}
-      {state?.unlocked && (
+      {showIntro && (
+        <section
+          className="pre-assessment-welcome"
+          aria-labelledby="pre-assessment-title"
+        >
+          <h2 id="pre-assessment-title">Before you begin training</h2>
+          <p>
+            You’ll take on a challenge you might face while running a business:
+            deciding how to staff a project when people’s time is limited.
+            Approach it as you would at work, using AI where you find it helpful.
+          </p>
+          <p>
+            Afterward, you’ll answer a few questions about the trade-offs you
+            considered. Together, the task and your answers help us understand
+            how you work with AI before training begins.
+          </p>
+          <button
+            type="button"
+            className="pre-assessment-submit"
+            onClick={() => setIntroSeen(true)}
+          >
+            Start pre-assessment
+          </button>
+        </section>
+      )}
+      {state?.unlocked && !showIntro && (
         <ExecutionSection
           submissionError={error}
           preAssessment
@@ -94,7 +118,10 @@ export default function PreExecutionPanel({
             return filename;
           }}
           onSubmit={(questionnaire) =>
-            act(() => invoke('pre-assessment-submit-execution', questionnaire))
+            act(async () => {
+              await invoke('pre-assessment-submit-execution', questionnaire);
+              onExecutionSubmitted();
+            })
           }
         />
       )}

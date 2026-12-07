@@ -7,12 +7,15 @@ import {
 } from '@testing-library/react';
 import OnboardingView from '../renderer/components/OnboardingView';
 
+import PermissionGuide from '../renderer/components/onboarding/PermissionGuide';
+
 function setup(
   overrides: Record<string, unknown> = {},
 ) {
   window.history.pushState({}, '', '/?view=onboarding');
   const responses: Record<string, unknown> = {
     'get-profile': null,
+    'get-capture-shortcut': { accelerator: 'Control+Shift+Space', registered: true, tested: false },
     'get-system-permissions': { missing: [] },
     'get-wake-word-settings': { enabled: false },
     'set-wake-word-settings': { success: true },
@@ -60,19 +63,25 @@ describe('onboarding window', () => {
   });
 
   it('completes signup onboarding without model setup or personal API keys', async () => {
-    const { invoke, sendMessage } = setup();
+    const { invoke, sendMessage, listeners } = setup();
     await act(async () => {
       render(<OnboardingView />);
     });
     expect(screen.getByRole('heading', {
       name: 'Meet Coco, your proactive co-assistant',
     })).toBeInTheDocument();
-    expect(screen.getByText('1 / 5')).toBeInTheDocument();
+    expect(screen.getByText('1 / 6')).toBeInTheDocument();
     await enterName();
     await next();
     await next();
+    expect(screen.getByRole('heading', { name: 'Coco, one shortcut away' })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Next' })).toBeDisabled();
+    await act(async () => {
+      listeners['capture-shortcut-tested']({ accelerator: 'Control+Shift+Space', registered: true, tested: true });
+    });
+    await next();
     expect(screen.getByRole('heading', { name: 'Ready to go' })).toBeInTheDocument();
-    expect(screen.getByText('5 / 5')).toBeInTheDocument();
+    expect(screen.getByText('6 / 6')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Start Coco' }));
     expect(sendMessage).toHaveBeenCalledWith('onboarding-complete',
       expect.objectContaining({ onboardingComplete: true }));
@@ -132,6 +141,25 @@ describe('onboarding window', () => {
       screen.getByRole('switch', { name: 'Listen for Coco' }),
     ).not.toBeChecked();
     expect(screen.queryByText('Privacy & your data')).not.toBeInTheDocument();
+  });
+
+  it('offers the running Mac bundle for dragging from the avatar', async () => {
+    const { sendMessage } = setup();
+    window.history.pushState({}, '', '/?view=permission-guide&target=accessibility&name=Electron.app&drag=true');
+    render(<PermissionGuide />);
+    expect(screen.getByRole('heading', { name: 'Drag Coco into the list' })).toBeVisible();
+    fireEvent.dragStart(screen.getByRole('img', { name: 'Draggable Coco avatar' }));
+    expect(sendMessage).toHaveBeenCalledWith('drag-permission-app');
+  });
+
+  it('lets Windows users continue without a macOS permission prompt', async () => {
+    setup();
+    window.electron.platform = 'win32';
+    await act(async () => { render(<OnboardingView />); });
+    await enterName();
+    expect(screen.getByText('Keyboard and mouse activity')).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Grant access' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Next' })).toBeEnabled();
   });
 
   it('keeps permissions blocked if their status cannot be loaded', async () => {
@@ -201,7 +229,7 @@ describe('onboarding window', () => {
   it.each([false, true])(
     'persists avatar hidden=%s with the existing profile payload',
     async (hidden) => {
-      const { invoke, sendMessage } = setup();
+      const { invoke, sendMessage, listeners } = setup();
       await act(async () => {
         render(<OnboardingView />);
       });
@@ -212,7 +240,11 @@ describe('onboarding window', () => {
       });
       expect(screen.getByRole('switch')).toBeChecked();
       await next();
-      expect(screen.getByText('5 / 5')).toBeInTheDocument();
+      await act(async () => {
+        listeners['capture-shortcut-tested']({ accelerator: 'Control+Shift+Space', registered: true, tested: true });
+      });
+      await next();
+      expect(screen.getByText('6 / 6')).toBeInTheDocument();
       expect(screen.queryByText('Your AI toolkit')).not.toBeInTheDocument();
       expect(
         screen.queryByText('How should Coco support you?'),
@@ -229,9 +261,12 @@ describe('onboarding window', () => {
         fireEvent.click(screen.getByRole('button', { name: 'Back' }));
       });
       expect(
-        screen.getByRole('heading', { name: 'Hey Coco' }),
+        screen.getByRole('heading', { name: 'Coco, one shortcut away' }),
       ).toBeInTheDocument();
-      expect(screen.getByText('4 / 5')).toBeInTheDocument();
+      expect(screen.getByText('5 / 6')).toBeInTheDocument();
+      await act(async () => {
+        listeners['capture-shortcut-tested']({ accelerator: 'Control+Shift+Space', registered: true, tested: true });
+      });
       await next();
       await act(async () => {
         fireEvent.click(screen.getByRole('button', { name: 'Start Coco' }));

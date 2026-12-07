@@ -241,7 +241,7 @@ export function registerStudyIpc(
     async (_event, taskId: unknown, filename: unknown, attemptId?: unknown) => {
       if (
         typeof taskId !== 'string' ||
-        !/^(day-[1-7]|pre-assessment|post-assessment|follow-up-assessment)$/.test(
+        !/^(day-[1-7]|pre-assessment|post-assessment)$/.test(
           taskId,
         )
       )
@@ -283,7 +283,7 @@ export function registerStudyIpc(
   });
   const activeAssessments = new Set<string>();
   (
-    ['pre-assessment', 'post-assessment', 'follow-up-assessment'] as const
+    ['pre-assessment', 'post-assessment'] as const
   ).forEach((assessment) => {
     let selectedOutcomePath: string | null = null;
     const recorder =
@@ -295,6 +295,11 @@ export function registerStudyIpc(
       else activeAssessments.delete(assessment);
       onPostAssessmentActiveChange(activeAssessments.size > 0);
     };
+    ipc.handle(`${assessment}-retake`, (_event, section: string, completedAt: string) =>
+      request(`/${assessment}/retake/${encodeURIComponent(section)}`, 'POST', {
+        completed_at: completedAt,
+      }),
+    );
     ipc.handle(`study-upload-${assessment}-toolkit`, async () => {
       const me = (await request('/me')) as unknown as StudyState;
       if (me.role === 'participant')

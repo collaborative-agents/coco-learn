@@ -16,6 +16,8 @@ function mockIpc(invoke: jest.Mock) {
   (window as any).electron = {
     ipcRenderer: {
       invoke: (channel: string, ...args: unknown[]) => {
+        if (channel === 'get-capture-shortcut')
+          return Promise.resolve({ accelerator: 'Control+Shift+Space', registered: true, tested: false });
         if (channel === 'context-chapter-progress')
           return Promise.resolve({ completedAt: null, workspaceSet: false });
         if (channel === 'token-chapter-progress')
@@ -124,9 +126,10 @@ function preferenceProps() {
   };
 }
 
-it('offers independent, positively worded switches for voice and desktop avatar', () => {
+it('offers independent, positively worded switches for voice and desktop avatar', async () => {
   const props = preferenceProps();
   const { rerender } = render(<PreferencesSettings {...props} />);
+  await screen.findByRole('button', { name: 'Change screenshot shortcut' });
   const avatar = screen.getByRole('switch', { name: 'Desktop avatar' });
   const voice = screen.getByRole('switch', { name: 'Voice activation' });
   expect(avatar).toBeChecked();
@@ -171,9 +174,10 @@ it('keeps Screen Understanding on when pausing fails and allows retry', async ()
   expect(props.onSleepModeChange).not.toHaveBeenCalled();
 });
 
-it('keeps voice activation available while Coco sleeps', () => {
+it('keeps voice activation available while Coco sleeps', async () => {
   const props = preferenceProps();
   render(<PreferencesSettings {...props} cocoSleeping wakeWordEnabled wakeWordStatus="ready" />);
+  await screen.findByRole('button', { name: 'Change screenshot shortcut' });
   expect(screen.getByRole('switch', { name: 'Screen Understanding' })).not.toBeChecked();
   expect(screen.getByRole('switch', { name: 'Voice activation' })).toBeChecked();
   expect(screen.getByRole('switch', { name: 'Voice activation' })).toBeEnabled();
@@ -181,7 +185,7 @@ it('keeps voice activation available while Coco sleeps', () => {
   expect(screen.queryByText('Paused while Coco is asleep.')).not.toBeInTheDocument();
 });
 
-it('disables switches during saving and keeps errors visible', () => {
+it('disables switches during saving and keeps errors visible', async () => {
   render(
     <PreferencesSettings
       {...preferenceProps()}
@@ -192,6 +196,7 @@ it('disables switches during saving and keeps errors visible', () => {
       wakeWordCaptureError="Permission denied"
     />,
   );
+  await screen.findByRole('button', { name: 'Change screenshot shortcut' });
   expect(screen.getByRole('switch', { name: 'Desktop avatar' })).toBeDisabled();
   expect(
     screen.getByRole('switch', { name: 'Voice activation' }),

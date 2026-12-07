@@ -1,6 +1,7 @@
 import { useState, type ComponentProps } from 'react';
 import VoiceSettings from './VoiceSettings';
 import SettingsToggle from './SettingsToggle';
+import CaptureShortcutSettings from './CaptureShortcutSettings';
 import './Settings.css';
 
 type Props = ComponentProps<typeof VoiceSettings> & {
@@ -68,6 +69,7 @@ export default function PreferencesSettings({
         wakeWordStatus={voice.wakeWordStatus}
         wakeWordDetail={voice.wakeWordDetail}
       />
+      <CaptureShortcutSettings />
       <div className="settings-avatar">
         <SettingsToggle
           id="show-desktop-avatar"

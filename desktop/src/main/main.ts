@@ -66,6 +66,7 @@ import {
   placeAvatarBubble,
 } from './avatar-bubble';
 import setupWindowOptions from './setup-window-options';
+import CaptureShortcut from './capture-shortcut';
 import { InteractionTracker } from './interaction-tracker';
 import { chatSuggestionText } from '../shared/chat-suggestion';
 import { getGettingStartedArticle } from '../shared/getting-started';
@@ -346,6 +347,7 @@ let pendingAutomaticSuggestion: {
   sessionActive: boolean;
 } | null = null;
 let authWindow: BrowserWindow | null = null;
+let permissionGuide: BrowserWindow | null = null;
 let onboardingWindow: BrowserWindow | null = null;
 let sessionRecapWindow: BrowserWindow | null = null;
 let sessionRecapContext: {
@@ -388,6 +390,10 @@ let cocoSleeping = interfacePreview;
 const observationSleepGuard = new ObservationSleepGuard();
 let wakeWordService: WakeWordService | null = null;
 let wakeWordEnabled = false;
+let practiceCapture: { id: string; image: string } | null = null;
+let captureShortcut: CaptureShortcut | null = null;
+let captureShortcutRecordingSender: WebContents | null = null;
+let onboardingStep = '';
 let wakeWordStatus: WakeWordStatusEvent = { status: 'disabled' };
 let systemSuspended = false;
 let wakeWordCapturePaused = false;
@@ -465,7 +471,7 @@ const setWakeWordCapturePaused = (paused: boolean): void => {
   }
 };
 
-// Hot-key screen captures (Cmd/Ctrl+Shift+Space) waiting to be shown as preview
+// Hotkey screen captures waiting to be shown as preview
 // thumbnails in the chat input bar. When the hot key opens a fresh chat window,
 // the capture can arrive before the renderer has mounted its IPC listener, so we
 // buffer here and flush once the renderer announces it is ready.
@@ -1035,8 +1041,15 @@ function openAfterSetup() {
   clearSetupGuide();
   welcomeToCoco();
 }
-ipcMain.on('onboarding-step', (event) => {
+ipcMain.on('onboarding-step', (event, step: unknown) => {
   if (event.sender !== onboardingWindow?.webContents) return;
+  if (onboardingStep === 'hotkey' && step !== 'hotkey') {
+    practiceCapture = null;
+    captureShortcut?.confirmTest(false);
+  }
+  if (step !== 'permissions') permissionGuide?.close();
+  onboardingStep = typeof step === 'string' ? step : '';
+  captureShortcutRecordingSender = null;
   clearSetupGuide();
   avatarWindow?.hide();
 });
@@ -1609,6 +1622,59 @@ const readSystemPermissionWarning = () =>
     screenCaptureStatus: systemPreferences.getMediaAccessStatus('screen'),
   }));
 
+// Resolve the bundle that actually owns the macOS grant, including Electron.app in development.
+const permissionAppBundle = () => path.resolve(app.getPath('exe'), '../../..');
+
+ipcMain.on('drag-permission-app', (event) => {
+  if (process.platform !== 'darwin' || event.sender !== permissionGuide?.webContents) return;
+  event.sender.startDrag({
+    file: permissionAppBundle(),
+    icon: nativeImage.createFromPath(trayIconPath()).resize({ width: 48, height: 48 }),
+  });
+});
+
+async function showPermissionGuide(target: SystemPermissionSettingsTarget) {
+  const owner = onboardingWindow;
+  if (!owner?.isVisible() || onboardingStep !== 'permissions' ||
+      !readSystemPermissionWarning()?.settingsTargets.includes(target)) return;
+
+  permissionGuide?.close();
+  const area = screen.getDisplayMatching(owner.getBounds()).workArea;
+  const width = 260;
+  const guide = new BrowserWindow({
+    title: 'Coco Learn', type: 'panel', alwaysOnTop: true, show: false,
+    width, height: 248, resizable: false, minimizable: false, maximizable: false,
+    x: area.x + 16, y: area.y + Math.round((area.height - 248) / 2),
+    backgroundColor: '#ffffff', webPreferences: { preload: preloadPath() },
+  });
+  permissionGuide = guide;
+  guide.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+  const closeGuide = () => guide.close();
+  owner.once('hide', closeGuide);
+  owner.once('closed', closeGuide);
+  const timer = setInterval(() => {
+    if (!readSystemPermissionWarning()?.settingsTargets.includes(target)) guide.close();
+  }, 1500);
+  guide.once('closed', () => {
+    clearInterval(timer);
+    owner.removeListener('hide', closeGuide);
+    owner.removeListener('closed', closeGuide);
+    if (permissionGuide === guide) permissionGuide = null;
+  });
+  const query = new URLSearchParams({
+    view: 'permission-guide', target, name: path.basename(permissionAppBundle()),
+    drag: String(Number(process.getSystemVersion().split('.')[0]) < 27),
+  });
+  try {
+    await guide.loadURL(`${resolveHtmlPath('index.html')}?${query}`);
+    if (!guide.isDestroyed()) guide.showInactive();
+  } catch (error) {
+    if (guide.isDestroyed()) return;
+    guide.close();
+    throw error;
+  }
+}
+
 const readSystemPermissionHealth = () => {
   const warning = readSystemPermissionWarning();
   return {
@@ -1643,6 +1709,8 @@ ipcMain.handle('open-system-permissions', async (event, target?: unknown) => {
       : undefined;
   try {
     await showSystemPermissionWarning(requestedTarget);
+    if (process.platform === 'darwin' && requestedTarget && event.sender === onboardingWindow?.webContents)
+      await showPermissionGuide(requestedTarget);
     return { success: true };
   } catch (error) {
     return { success: false, error: String(error) };
@@ -1672,6 +1740,8 @@ const createOnboardingWindow = () => {
   onboardingWindow.on('hide', clearSetupGuide);
 
   onboardingWindow.on('closed', () => {
+    practiceCapture = null;
+    captureShortcut?.confirmTest(false);
     clearSetupGuide();
     onboardingWindow = null;
   });
@@ -2438,6 +2508,7 @@ const createChatWindow = () => {
   chatWindow.webContents.setZoomFactor(1);
   void chatWindow.webContents.setVisualZoomLevelLimits(1, 1);
   chatWindow.webContents.on('before-input-event', (event, input) => {
+    if (captureShortcutRecordingSender === chatWindow?.webContents) return;
     if (
       input.type === 'keyDown' &&
       (input.meta || input.control) &&
@@ -2754,7 +2825,7 @@ const dismissImagePreviewWindow = (target: BrowserWindow) => {
   if (!target.isDestroyed()) target.destroy();
 };
 
-const captureDisplayAtCursor = async (): Promise<string> => {
+const captureDisplayAtCursor = async () => {
   const display = screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
   const pixelSize = {
     width: Math.max(1, Math.round(display.size.width * display.scaleFactor)),
@@ -2777,7 +2848,7 @@ const captureDisplayAtCursor = async (): Promise<string> => {
       `${capturedSize.width}x${capturedSize.height} ` +
       `(requested ${pixelSize.width}x${pixelSize.height}).`,
   );
-  return source.thumbnail.toDataURL();
+  return source.thumbnail;
 };
 
 const openImagePreviewWindow = (
@@ -2855,6 +2926,68 @@ const openImagePreviewWindow = (
   });
 };
 
+async function testOnboardingCapture(owner: BrowserWindow, shortcut: CaptureShortcut) {
+  if (hotkeyCaptureInProgress) return;
+  hotkeyCaptureInProgress = true;
+  const binding = shortcut.get().accelerator;
+  let image = '';
+  try {
+    const frame = await captureDisplayAtCursor();
+    const width = Math.min(frame.getSize().width, 1600);
+    image = 'data:image/jpeg;base64,' + frame.resize({ width }).toJPEG(85).toString('base64');
+  } catch (error) {
+    log.warn('[Onboarding] Screenshot test failed', String(error));
+  } finally {
+    hotkeyCaptureInProgress = false;
+  }
+  if (owner.isDestroyed() || !owner.isVisible() || onboardingStep !== 'hotkey' ||
+      shortcut.get().accelerator !== binding) return;
+  practiceCapture = image ? { id: randomUUID(), image } : null;
+  owner.webContents.send('capture-shortcut-tested', {
+    ...shortcut.confirmTest(Boolean(image)),
+    capture: practiceCapture,
+    canAsk: interfacePreview || tutoringAllowed,
+    ...(image ? {} : { error: 'Could not capture your screen. Check screen capture access and try again.' }),
+  });
+}
+
+ipcMain.handle('ask-onboarding-screenshot', async (event, id: unknown, question: unknown) => {
+  const capture = practiceCapture;
+  if (!hasInterfaceSession() || !(interfacePreview || tutoringAllowed) ||
+      event.sender !== onboardingWindow?.webContents || onboardingStep !== 'hotkey' ||
+      !capture || id !== capture.id || typeof question !== 'string' ||
+      !question.trim() || question.length > 4000)
+    return { error: 'This question needs an active screenshot and model access.' };
+  const runtime = resolveModelRuntime();
+  const model = runtime?.config.sensing.model || process.env.OBSERVER_MODEL ||
+    ROUTER_MANAGED_MODEL_CONFIGURATION.sensing.model;
+  const env = { ...process.env, ...runtime?.sensingEnv, PYTHONIOENCODING: 'utf-8' };
+  const root = path.resolve(app.getAppPath(), '..');
+  try {
+    const executable = app.isPackaged
+      ? path.join(process.resourcesPath, 'service-dist', 'coco-services', process.platform === 'win32' ? 'tutor-server.exe' : 'tutor-server')
+      : developmentPython(root);
+    const args = app.isPackaged ? ['--screenshot-question'] : ['-m', 'proactive_tutor.screenshot_question'];
+    const answer = await new Promise<string>((resolve, reject) => {
+      const child = execFile(executable, args, {
+        env: app.isPackaged ? env : pythonEnvironment(root, env), timeout: 60000, killSignal: 'SIGKILL',
+      }, (error, stdout) => {
+        if (error) { reject(new Error('Model unavailable')); return; }
+        try {
+          const reply = JSON.parse(stdout.trim().split('\n').pop() || '{}').answer;
+          if (typeof reply !== 'string' || !reply.trim()) throw Error('Empty reply');
+          resolve(reply);
+        } catch (reason) { reject(reason); }
+      });
+      child.stdin?.on('error', reject);
+      child.stdin?.end(JSON.stringify({ model, question: question.trim(), image: capture.image }));
+    });
+    return { answer };
+  } catch {
+    return { error: 'Coco couldn’t answer just now. Check your model connection and try again.' };
+  }
+});
+
 const beginHotkeyCapture = async (): Promise<void> => {
   if (hotkeyCaptureInProgress) {
     log.info('[ImagePreview] Capture already in progress; ignoring repeat.');
@@ -2869,7 +3002,7 @@ const beginHotkeyCapture = async (): Promise<void> => {
   hotkeyCaptureInProgress = true;
   const startedAt = Date.now();
   try {
-    const dataUrl = await captureDisplayAtCursor();
+    const dataUrl = (await captureDisplayAtCursor()).toDataURL();
     createChatWindow();
     openImagePreviewWindow(chatWindow, dataUrl, true, 'attach', true, true);
     log.info(
@@ -4309,6 +4442,66 @@ ipcMain.handle(
         error: (error as Error).message,
       };
     }
+  },
+);
+
+function recordCaptureShortcut(accelerator: string): boolean {
+  const sender = captureShortcutRecordingSender;
+  if (!sender || sender.isDestroyed() || !sender.isFocused()) return false;
+  sender.send('capture-shortcut-recorded', accelerator);
+  return true;
+}
+
+function requireShortcutSender(sender: WebContents) {
+  if (
+    ![chatWindow?.webContents, onboardingWindow?.webContents].includes(
+      sender,
+    ) ||
+    !hasInterfaceSession()
+  )
+    throw new Error(
+      'Shortcut settings are only available in Coco settings and setup.',
+    );
+  if (!captureShortcut)
+    throw new Error('Shortcut settings are still starting. Please retry.');
+  return captureShortcut;
+}
+
+ipcMain.handle('get-capture-shortcut', (event) =>
+  ({ ...requireShortcutSender(event.sender).get(),
+    ...(event.sender === onboardingWindow?.webContents && { capture: practiceCapture, canAsk: interfacePreview || tutoringAllowed }),
+  }),
+);
+ipcMain.handle(
+  'set-capture-shortcut',
+  (event, body: { accelerator?: unknown } = {}) => {
+    try {
+      const state = requireShortcutSender(event.sender).save(body?.accelerator);
+      if (!state.tested) practiceCapture = null;
+      for (const window of [chatWindow, onboardingWindow])
+        window?.webContents.send('capture-shortcut-changed', state);
+      return { success: true, ...state };
+    } catch (error) {
+      return {
+        success: false,
+        error:
+          error instanceof Error
+            ? error.message
+            : 'Could not save the shortcut.',
+      };
+    }
+  },
+);
+ipcMain.handle(
+  'set-capture-shortcut-recording',
+  (event, recording: unknown) => {
+    requireShortcutSender(event.sender);
+    if (typeof recording !== 'boolean') return { success: false };
+    event.sender.setIgnoreMenuShortcuts(recording);
+    if (recording) captureShortcutRecordingSender = event.sender;
+    else if (captureShortcutRecordingSender === event.sender)
+      captureShortcutRecordingSender = null;
+    return { success: true };
   },
 );
 
@@ -6250,16 +6443,7 @@ const showSystemPermissionWarning = async (
       preferredTarget && warning.settingsTargets.includes(preferredTarget)
         ? preferredTarget
         : warning.settingsTargets[0];
-    const label = systemPermissionButtonLabel(target).replace(/^Open /, '');
-    await dialog.showMessageBox({
-      type: 'warning',
-      title: 'Coco Learn permissions required',
-      message: `Allow ${label}`,
-      detail: `${systemPermissionExplanation(target)}\n\nOpen System Settings and enable ${label} for ${app.isPackaged ? 'Coco Learn' : 'Electron (development app)'}. Then quit and reopen Coco Learn so macOS can apply the change.`,
-      buttons: [systemPermissionButtonLabel(target)],
-      defaultId: 0,
-      noLink: true,
-    });
+    if (target === 'accessibility') systemPreferences.isTrustedAccessibilityClient(true);
     try {
       await openSystemPermissionSettings(target, {
         screenStatus: () => systemPreferences.getMediaAccessStatus('screen'),
@@ -6293,10 +6477,7 @@ const showSystemPermissionWarning = async (
       log.warn(
         `[Permissions] Could not open System Settings: ${String(error)}`,
       );
-      dialog.showErrorBox(
-        'Open System Settings manually',
-        'Open System Settings → Privacy & Security and select the requested permission. For Screen Recording, use the + button to add Coco Learn from Applications if it is missing. Quit and reopen Coco Learn after enabling access.',
-      );
+      throw new Error('Open System Settings → Privacy & Security and choose the permission shown in Coco.');
     }
   } finally {
     systemPermissionDialogOpen = false;
@@ -6788,6 +6969,7 @@ app
 
     // Register global shortcut to toggle DevTools (Cmd/Ctrl+Shift+I)
     globalShortcut.register('CommandOrControl+Shift+I', () => {
+      if (recordCaptureShortcut('CommandOrControl+Shift+I')) return;
       const devTarget =
         BrowserWindow.getFocusedWindow() ?? chatWindow ?? avatarWindow;
       if (devTarget && devTarget.webContents) {
@@ -6795,14 +6977,31 @@ app
       }
     });
 
-    // Register global shortcut for screenshot capture (Cmd+Shift+Space).
-    // Works system-wide even when Electron is not the focused app.
-    globalShortcut.register('CommandOrControl+Shift+Space', () => {
-      void beginHotkeyCapture();
-    });
+    captureShortcut = new CaptureShortcut(
+      path.join(app.getPath('userData'), 'capture-shortcut.json'),
+      globalShortcut,
+      () => {
+        if (
+          captureShortcut &&
+          recordCaptureShortcut(captureShortcut.get().accelerator)
+        )
+          return;
+        captureShortcutRecordingSender = null;
+        if (!hasInterfaceSession()) return;
+        if (onboardingWindow?.isVisible() && onboardingStep === 'hotkey' && captureShortcut) {
+          void testOnboardingCapture(onboardingWindow, captureShortcut);
+          return;
+        }
+        if (setupPending()) return;
+        void beginHotkeyCapture();
+      },
+      process.platform === 'darwin',
+    );
+    captureShortcut.start();
 
     // Cmd/Ctrl+Shift+H — toggle the observation history panel on the avatar.
     globalShortcut.register('CommandOrControl+Shift+H', () => {
+      if (recordCaptureShortcut('CommandOrControl+Shift+H')) return;
       toggleAvatarHistory();
     });
 

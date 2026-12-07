@@ -64,19 +64,21 @@ describe('pre-assessment store', () => {
   it('scores Set A locally, leaves Set E to the server, and unlocks after both', async () => {
     const setA = await invoke('pre-assessment-submit', 'A', {
       1: 'B',
-      2: 'C',
-      3: 'B',
+      2: 'D',
+      3: 'A',
       4: 'C',
-      5: 'C',
-      6: 'B',
-      7: 'C',
-      8: 'C',
+      5: 'A',
+      6: 'C',
+      7: 'D',
+      8: 'A',
+      9: 'B',
+      10: 'D',
     });
-    expect(setA).toMatchObject({ set: 'A', score: 8, maxScore: 8 });
+    expect(setA).toMatchObject({ set: 'A', score: 10, maxScore: 10 });
     expect(requestJson).toHaveBeenCalledWith(
       '/api/study/pre-assessments/A',
       'POST',
-      expect.objectContaining({ score: 8, max_score: 8 }),
+      expect.objectContaining({ score: 10, max_score: 10 }),
     );
     expect(readPreAssessmentState(directory, userId).complete).toBe(false);
 
@@ -106,6 +108,8 @@ describe('pre-assessment store', () => {
       6: 'A',
       7: 'A',
       8: 'A',
+      9: 'A',
+      10: 'A',
     });
     userId = 'bob';
     expect(await invoke('pre-assessment-state')).toEqual({

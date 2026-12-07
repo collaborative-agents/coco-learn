@@ -28,6 +28,13 @@ let assessments: PreAssessmentState;
 let studentMode: boolean;
 let postAssessment: PostAssessmentState;
 let taskRecorderState: TaskRecorderState;
+const savedExecution = {
+  completed_at: '2026-10-01T10:30:00Z',
+  started_at: '2026-10-01T10:00:00Z',
+  duration_seconds: 1800,
+  outcome_filename: 'answer.pdf',
+  interaction_log_filenames: [],
+};
 const completedAssessments = (): PreAssessmentState => ({
   complete: true,
   sets: {
@@ -118,12 +125,13 @@ beforeEach(() => {
     if (channel === 'token-chapter-progress') return tokenProgress;
     if (channel === 'model-chapter-progress') return modelProgress;
     if (channel === 'pre-assessment-state') return assessments;
+    if (channel === 'pre-assessment-execution-state') return { ...postAssessment, unlocked: true };
     if (channel === 'pre-assessment-submit') {
       const set = args[0] as 'A' | 'E';
       const result = {
         set,
         score: set === 'A' ? 2 : 1,
-        maxScore: set === 'A' ? 8 : 4,
+        maxScore: set === 'A' ? 10 : 4,
         completedAt: '2026-09-23T00:00:00Z',
         answers: args[1] as Record<string, string>,
       };
@@ -201,7 +209,7 @@ it('keeps Agent 101 and an offline training path visible without fetching hosted
     fireEvent.click(task);
   }
   expect(screen.getByRole('button', {name:'Final check-in'})).toBeDisabled();
-  expect(screen.getByRole('button', {name:/^Follow-up/})).toBeDisabled();
+  expect(screen.queryByRole('button', {name:/^Follow-up/})).toBeNull();
   expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
   expect(screen.getByRole('button', { name: 'Chapter 1: Tool. Available' })).toBeInTheDocument();
   expect(invoke).not.toHaveBeenCalledWith('study-me');
@@ -359,7 +367,7 @@ it('starts with a compact checklist and opens assessments only on click', async 
   });
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   expect(
-    screen.queryByRole('tab', { name: /AI literacy/ }),
+    screen.queryByRole('tab', { name: /Task understanding/ }),
   ).not.toBeInTheDocument();
   expect(
     screen.getByRole('button', { name: /Day 1 Practice task/ }),
@@ -369,12 +377,9 @@ it('starts with a compact checklist and opens assessments only on click', async 
   expect(
     await screen.findByRole('dialog', { name: 'Start check-in' }),
   ).toBeInTheDocument();
-  expect(
-    await screen.findByRole('tab', { name: /AI literacy/ }),
-  ).toBeInTheDocument();
-  expect(
-    screen.getByRole('tab', { name: /Execution task/ }),
-  ).toBeInTheDocument();
+  expect(await screen.findByRole('button', { name: 'Start pre-assessment' })).toBeEnabled();
+  expect(screen.queryByRole('button', { name: 'Start task' })).toBeNull();
+  expect(screen.queryByRole('heading', { name: 'Task understanding' })).toBeNull();
   expect(screen.queryByText('CHALLENGE 1')).not.toBeInTheDocument();
   expect(screen.queryByText('Ready')).not.toBeInTheDocument();
 });
@@ -392,10 +397,7 @@ it('opens completed assessments directly into their questions and saved answers'
     within(dialog).queryByText('Complete your start check-in'),
   ).not.toBeInTheDocument();
   expect(dialog.querySelector('details')).toBeNull();
-  expect(
-    await within(dialog).findByRole('tab', { name: /AI literacy/ }),
-  ).toBeInTheDocument();
-  fireEvent.click(within(dialog).getByRole('tab', { name: /Execution task/ }));
+  expect(await within(dialog).findByText('8 / 8')).toBeInTheDocument();
   expect(
     within(dialog).getByText(/Your earlier start check-in is complete/),
   ).toBeInTheDocument();
@@ -589,14 +591,22 @@ it('opens instructions and individual references without tutoring while locking 
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
 });
 
-it('keeps AI literacy open to show its score after submission', async () => {
+it('restores Task understanding after execution and shows the submitted score', async () => {
+  assessments.execution = savedExecution;
   render(<TrainingView />);
   fireEvent.click(
     await screen.findByRole('button', { name: /Start check-in/ }),
   );
+  expect(screen.queryByRole('tab', { name: /Task understanding/ })).toBeNull();
+  const start = await screen.findByRole('button', { name: 'Start task understanding' });
+  expect(screen.queryByRole('radio')).toBeNull();
+  const switchView = screen.getByRole('button', { name: 'View execution task' });
+  expect(switchView.closest('.training-dialog-actions')).toContainElement(screen.getByRole('button', { name: 'Close task details' }));
+  expect(switchView).toHaveTextContent('');
+  fireEvent.click(start);
   const challenge = (
     await screen.findByRole('heading', {
-      name: 'AI literacy',
+      name: 'Task understanding',
     })
   ).closest('section')!;
   const radios = within(challenge).getAllByRole('radio');
@@ -604,15 +614,13 @@ it('keeps AI literacy open to show its score after submission', async () => {
     fireEvent.click(radios[index]);
   }
   const submit = within(challenge).getByRole('button', {
-    name: 'Finish AI literacy & see my score',
+    name: 'Submit quiz & see my score',
   });
   await waitFor(() => expect(submit).toBeEnabled());
   fireEvent.click(submit);
 
-  expect(await screen.findByText('2 / 8')).toBeInTheDocument();
-  expect(
-    screen.getByRole('heading', { name: 'AI literacy' }),
-  ).toBeInTheDocument();
+  expect(await screen.findByText('2 / 10')).toBeInTheDocument();
+  expect(screen.queryByRole('radio')).toBeNull();
   expect(
     screen.queryByRole('heading', { name: 'Anti-Blind-Acceptance' }),
   ).not.toBeInTheDocument();
@@ -632,14 +640,14 @@ it('combines assessment and daily completion in the clickable progress path', as
   const progress = screen.getByRole('region', { name: 'Learning progress' });
   expect(screen.getByRole('progressbar')).toHaveAttribute(
     'aria-valuemax',
-    '10',
+    '9',
   );
   expect(screen.getByRole('progressbar')).toHaveAttribute(
     'aria-valuetext',
-    '2 of 10 challenge items complete',
+    '2 of 9 challenge items complete',
   );
   expect(within(progress).queryByText('2/10 complete')).not.toBeInTheDocument();
-  expect(within(progress).getAllByRole('button')).toHaveLength(10);
+  expect(within(progress).getAllByRole('button')).toHaveLength(9);
   expect(
     screen.queryByRole('list', { name: 'Practice checklist' }),
   ).not.toBeInTheDocument();
@@ -674,10 +682,7 @@ it('unlocks all three post-assessment sections only after day seven', async () =
   expect(
     within(postAssessmentPanel).getByRole('tab', { name: /Self-assessment/ }),
   ).toBeInTheDocument();
-  fireEvent.click(
-    within(postAssessmentPanel).getByRole('tab', { name: /AI literacy/ }),
-  );
-  expect(within(postAssessmentPanel).getAllByRole('radio')).toHaveLength(32);
+  expect(within(postAssessmentPanel).queryByRole('tab', { name: /Task understanding/ })).toBeNull();
   const executionTab = within(postAssessmentPanel).getByRole('tab', {
     name: /Execution task/,
   });
@@ -707,6 +712,21 @@ it('unlocks all three post-assessment sections only after day seven', async () =
   expect(
     screen.queryByRole('button', { name: /interaction logs/i }),
   ).not.toBeInTheDocument();
+});
+
+it('resumes the final task-understanding quiz after a saved execution submission', async () => {
+  me.days.forEach(day => { day.completed_at = savedExecution.completed_at; day.unlocked = true; });
+  postAssessment.unlocked = true;
+  postAssessment.sections.execution = savedExecution;
+  render(<TrainingView />);
+  fireEvent.click(await screen.findByRole('button', { name: /Final check-in/ }));
+  const start = await screen.findByRole('button', { name: 'Start task understanding' });
+  expect(screen.queryByRole('radio')).toBeNull();
+  fireEvent.click(start);
+  expect(screen.getAllByRole('radio').every(radio => !(radio as HTMLInputElement).checked)).toBe(true);
+  expect(await screen.findByRole('heading', { name: 'Task understanding' })).toBeInTheDocument();
+  expect(screen.queryByRole('tab', { name: /Task understanding/ })).toBeNull();
+  expect(screen.getAllByRole('radio')).toHaveLength(40);
 });
 
 it('can start activity recording after the execution task is already running', async () => {
@@ -783,7 +803,7 @@ it('shows four stages and seven day markers without a separate checklist', async
   const progress = await screen.findByRole('region', {
     name: 'Learning progress',
   });
-  ['Start check-in', '7-day training', 'Final check-in', 'Follow-up'].forEach(
+  ['Start check-in', '7 learning sessions', 'Final check-in'].forEach(
     (label) => {
       expect(within(progress).getByText(label)).toBeInTheDocument();
     },
@@ -794,9 +814,7 @@ it('shows four stages and seven day markers without a separate checklist', async
   expect(
     screen.queryByRole('list', { name: 'Practice checklist' }),
   ).not.toBeInTheDocument();
-  expect(
-    screen.getByText('How it works').closest('details'),
-  ).not.toHaveAttribute('open');
+  expect(screen.queryByText('How it works')).not.toBeInTheDocument();
 });
 
 it('lets admins preview every Agent 101 chapter and hides locked details in student mode', async () => {
@@ -937,104 +955,6 @@ it('lets an admin enter and exit the gated student experience', async () => {
     screen.getByRole('button', { name: /Final check-in/ }),
   ).toBeInTheDocument();
 });
-
-it('shows a server-timed 14-day follow-up countdown after post-assessment completion', async () => {
-  me.post_assessment_complete = true;
-  me.follow_up_assessment = {
-    visible: true,
-    unlocked: false,
-    complete: false,
-    server_now: '2026-10-01T12:00:00Z',
-    unlocks_at: '2026-10-15T12:00:00Z',
-  };
-  render(<TrainingView />);
-  const followUp = await screen.findByRole('button', {
-    name: /Follow-up — unlocks in 14d 0h 0m 0s/,
-  });
-  expect(followUp).toBeDisabled();
-  expect(invoke).not.toHaveBeenCalledWith(
-    'follow-up-assessment-start-execution',
-  );
-});
-
-it('opens the released staffing mission and uses the follow-up recorder channels', async () => {
-  me.follow_up_assessment = {
-    visible: true,
-    unlocked: true,
-    complete: false,
-    server_now: '2026-10-15T12:00:00Z',
-    unlocks_at: '2026-10-15T12:00:00Z',
-  };
-  const original = invoke.getMockImplementation()!;
-  invoke.mockImplementation(async (channel, ...args) => {
-    if (channel === 'follow-up-assessment-state')
-      return {
-        ...postAssessment,
-        unlocked: true,
-        execution_started_at: '2026-10-15T12:00:00Z',
-      };
-    if (channel === 'follow-up-assessment-recorder-state')
-      return {
-        ...taskRecorderState,
-        status: 'recording',
-        can_generate_log: true,
-      };
-    if (channel === 'follow-up-assessment-recorder-pause')
-      return {
-        ...taskRecorderState,
-        status: 'paused',
-        can_generate_log: true,
-      };
-    return original(channel, ...args);
-  });
-  render(<TrainingView />);
-  fireEvent.click(await screen.findByRole('button', { name: 'Follow-up' }));
-  expect(
-    await screen.findByText('Decide Where the Risk Goes'),
-  ).toBeInTheDocument();
-  const pause = await screen.findByRole('button', { name: 'Pause' });
-  fireEvent.click(pause);
-  await waitFor(() =>
-    expect(invoke).toHaveBeenCalledWith('follow-up-assessment-recorder-pause'),
-  );
-  expect(invoke).not.toHaveBeenCalledWith('post-assessment-recorder-pause');
-});
-
-it.each(['admin', 'super_admin'] as const)(
-  'shows the follow-up assessment before post-assessment completion for %s',
-  async (role) => {
-    me.role = role;
-    me.follow_up_assessment = {
-      visible: true,
-      unlocked: true,
-      complete: false,
-      unlocks_at: null,
-      server_now: '2026-10-01T12:00:00Z',
-    };
-    render(<TrainingView />);
-    expect(
-      await screen.findByRole('button', { name: 'Follow-up' }),
-    ).toBeEnabled();
-  },
-);
-
-it.each(['admin', 'super_admin'] as const)(
-  'keeps the follow-up locked in student mode for %s before post-assessment completion',
-  async (role) => {
-    me.role = role;
-    studentMode = true;
-    me.follow_up_assessment = {
-      visible: true,
-      unlocked: true,
-      complete: false,
-      unlocks_at: null,
-      server_now: '2026-10-01T12:00:00Z',
-    };
-    render(<TrainingView />);
-    await screen.findByRole('button', { name: 'Exit student mode' });
-    expect(screen.queryByRole('button', { name: /Follow-up/ })).toBeDisabled();
-  },
-);
 
 it('starts Tool training in the regular chat before assessments while practice tasks stay locked', async () => {
   me.tutoring_allowed = true;
@@ -1316,6 +1236,22 @@ it.each(['admin', 'super_admin'] as const)(
     ).toBeDisabled();
   },
 );
+
+it.each([
+  [false, 7, false],
+  [true, 6, false],
+  [true, 7, true],
+] as const)('gates self-paced student mode on start check-in %s and %i completed sessions', async (preComplete, daysComplete, expected) => {
+  me.role = 'admin';
+  me.training_pacing = 'self_paced';
+  me.post_assessment_unlocked = true;
+  if (preComplete) assessments = completedAssessments();
+  me.days.slice(0, daysComplete).forEach(day => { day.completed_at = savedExecution.completed_at; });
+  render(<TrainingView />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Student mode' }));
+  await screen.findByRole('button', { name: 'Exit student mode' });
+  await waitFor(() => expect(screen.getByRole('button', { name: /Final check-in/ })).toHaveProperty('disabled', !expected));
+});
 
 it('opens the final check-in before training when the server allows it', async () => {
   me.training_pacing = 'self_paced';

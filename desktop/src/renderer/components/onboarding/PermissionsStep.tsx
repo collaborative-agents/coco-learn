@@ -11,18 +11,18 @@ const PERMISSIONS: {
   symbol: string;
 }[] = [
   {
-    target: 'screen-recording',
-    title: 'Screen Recording',
-    symbol: '▣',
-    description:
-      'Let Coco see your screen to understand your task and offer relevant help.',
-  },
-  {
     target: 'accessibility',
     title: 'Accessibility',
     symbol: '⌘',
     description:
       'Let Coco detect keyboard and mouse activity to recognize when your task changes.',
+  },
+  {
+    target: 'screen-recording',
+    title: 'Screen Recording',
+    symbol: '▣',
+    description:
+      'Let Coco see your screen to understand your task and offer relevant help.',
   },
 ];
 
@@ -34,9 +34,12 @@ export default function PermissionsStep({
   onReady: (ready: boolean) => void;
 }) {
   const [health, setHealth] = useState<PermissionHealth | null>(null);
-  const [error, setError] = useState('');
+  const [statusError, setStatusError] = useState('');
+  const [actionError, setActionError] = useState('');
+  const error = statusError || actionError;
   const [opening, setOpening] = useState<string | null>(null);
-  const isMac = /Mac/i.test(navigator.platform);
+  const isMac = window.electron.platform === 'darwin';
+  const currentTarget = health?.missing[0]?.target;
   const unavailableStatus = error ? 'Status unavailable' : 'Checking…';
 
   const refresh = useCallback(async () => {
@@ -47,12 +50,13 @@ export default function PermissionsStep({
       if (!Array.isArray(result?.missing))
         throw new Error('Permission status unavailable.');
       setHealth(result);
+      setStatusError('');
+      if (!result.missing.length) setActionError('');
       onReady(result.missing.length === 0);
-      setError('');
     } catch {
       setHealth(null);
       onReady(false);
-      setError('Could not check permissions. Please try again.');
+      setStatusError('Could not check permissions. Please try again.');
     }
   }, [onReady]);
 
@@ -68,7 +72,7 @@ export default function PermissionsStep({
 
   const grant = async (target: PermissionTarget) => {
     setOpening(target);
-    setError('');
+    setActionError('');
     try {
       const result = (await window.electron.ipcRenderer.invoke(
         'open-system-permissions',
@@ -78,7 +82,7 @@ export default function PermissionsStep({
         throw new Error(result?.error || 'Could not open System Settings.');
       await refresh();
     } catch (reason) {
-      setError(
+      setActionError(
         reason instanceof Error
           ? reason.message
           : 'Could not open System Settings.',
@@ -101,20 +105,20 @@ export default function PermissionsStep({
                 {symbol}
               </span>
               <div className="ob-setting-copy">
-                <h2>{title}</h2>
+                <h2>{isMac ? title : target === 'accessibility' ? 'Keyboard and mouse activity' : 'Screen capture'}</h2>
                 <p>{description}</p>
               </div>
               <div className="ob-permission-action">
                 {granted ? (
                   <span className="ob-granted">
-                    {isMac ? 'Granted' : 'Available'} ✓
+                    {isMac ? 'Granted' : 'No setup needed'} ✓
                   </span>
                 ) : (
                   <>
                     <button
                       type="button"
                       className="ob-btn ob-btn-secondary"
-                      disabled={!health || opening !== null}
+                      disabled={!health || opening !== null || currentTarget !== target}
                       onClick={() => grant(target)}
                     >
                       {opening === target ? 'Opening…' : 'Grant access'}
@@ -150,7 +154,7 @@ export default function PermissionsStep({
         </p>
         <p>
           You can pause observation by choosing{' '}
-          <strong>Put Coco to Sleep</strong> from the menu-bar icon. Hiding the
+          <strong>Put Coco to Sleep</strong> from {isMac ? 'the menu bar' : 'the system tray'}. Hiding the
           avatar does not pause observation.
         </p>
         {routerManaged && (

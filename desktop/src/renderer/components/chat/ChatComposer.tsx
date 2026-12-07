@@ -1,3 +1,4 @@
+/* eslint-disable react/require-default-props -- React 19 uses default function parameters. */
 import { useEffect, useRef, useState } from 'react';
 import type React from 'react';
 import { S } from './styles';
@@ -8,11 +9,10 @@ import AgentWorkspace from './AgentWorkspace';
 import { ScreenContextChip } from './ScreenContext';
 import type { SavedConversation } from './types';
 import type { VoiceRecorderStatus } from '../../voice-recorder';
-
-const HOTKEY_LABEL =
-  typeof navigator !== 'undefined' && /Mac/i.test(navigator.platform)
-    ? 'Cmd + Shift + Space'
-    : 'Ctrl + Shift + Space';
+import {
+  captureShortcutLabel,
+  type CaptureShortcutState,
+} from '../../../shared/capture-shortcut';
 
 interface Props {
   modelPicker?: React.ReactNode;
@@ -90,6 +90,29 @@ export default function ChatComposer({
   voiceStatusText,
   voiceError,
 }: Props) {
+  const [shortcut, setShortcut] = useState<CaptureShortcutState | null>(null);
+  useEffect(() => {
+    let active = true;
+    const update = (value: unknown) => {
+      if (
+        active &&
+        typeof (value as CaptureShortcutState)?.accelerator === 'string'
+      )
+        setShortcut(value as CaptureShortcutState);
+    };
+    window.electron?.ipcRenderer
+      .invoke('get-capture-shortcut')
+      .then(update)
+      .catch(() => {});
+    const unsubscribe = window.electron?.ipcRenderer.on?.(
+      'capture-shortcut-changed',
+      update,
+    );
+    return () => {
+      active = false;
+      unsubscribe?.();
+    };
+  }, []);
   const [attachmentError, setAttachmentError] = useState('');
   const attachmentDisabled =
     sending ||
@@ -198,7 +221,9 @@ export default function ChatComposer({
           </div>
         )}
         {understandingError && (
-          <div role="alert" style={S.understandingError}>{understandingError}</div>
+          <div role="alert" style={S.understandingError}>
+            {understandingError}
+          </div>
         )}
         {attachmentError && (
           <div role="alert" style={S.understandingError}>
@@ -299,10 +324,16 @@ export default function ChatComposer({
       {voiceState === 'idle' && voiceError && (
         <div style={S.voiceError}>{voiceError}</div>
       )}
-      {voiceState === 'idle' && !voiceError && (
+      {voiceState === 'idle' && !voiceError && shortcut?.registered && (
         <div style={S.hotkeyHint}>
-          Press <span style={S.hotkeyKbd}>{HOTKEY_LABEL}</span> anytime to grab
-          a screenshot
+          Press{' '}
+          <span style={S.hotkeyKbd}>
+            {captureShortcutLabel(
+              shortcut.accelerator,
+              window.electron?.platform === 'darwin',
+            )}
+          </span>{' '}
+          anytime to grab a screenshot
         </div>
       )}
     </div>

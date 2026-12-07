@@ -71,3 +71,4 @@
 .codex-list{display:grid;gap:8px;margin:16px 0}.codex-row{display:grid;grid-template-columns:auto 1fr;gap:2px 10px;align-items:start;padding:10px 12px;background:var(--card);border:1px solid var(--line);border-radius:9px;font-size:15px}.codex-row input{grid-row:1/3;margin-top:3px}.codex-row small{grid-column:2;color:var(--body);overflow-wrap:anywhere}
 .codex-picker .account-primary{margin-top:6px}.codex-picker progress{display:block;width:100%;margin-top:12px}.codex-picker progress[hidden]{display:none}
 .codex-path{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:8px 0}.codex-path code{padding:6px 10px;background:var(--card);border:1px solid var(--line);border-radius:7px}.codex-path button{font:inherit;padding:6px 12px;border-radius:8px;cursor:pointer}
+.codex-picker .account-secondary{font:inherit;margin:6px 0 0 8px;padding:11px 16px;border-radius:9px;cursor:pointer}

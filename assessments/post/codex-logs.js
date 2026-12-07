@@ -60,28 +60,30 @@
     const win = /win/i.test(navigator.platform || navigator.userAgent || '');
     const path = win ? '%USERPROFILE%\\.codex\\sessions' : '~/.codex/sessions';
     const how = create('ol');
-    const step2 = create('li'); step2.append(document.createTextNode('In the window that opens, '), create('strong', null, win ? 'click the address bar and paste the path below' : 'press Cmd + Shift + G and paste the path below'), document.createTextNode(win ? ', then press Enter and choose the folder.' : ', then press Enter and choose the folder.'));
+    const step2 = create('li'); step2.append(document.createTextNode('In the window that opens, '), create('strong', null, win ? 'click the address bar and paste the path below' : 'press Cmd + Shift + G and paste the path below'), document.createTextNode(', then press Enter. Do not open the folder: the files inside look greyed out, which is normal.'));
     const pathRow = create('p', 'codex-path'); const code = create('code', null, path);
     const copy = button('Copy path', () => { const done = () => { copy.textContent = 'Copied'; setTimeout(() => copy.textContent = 'Copy path', 1800); }; try { navigator.clipboard.writeText(path).then(done, () => {}); } catch {} });
     copy.className = 'account-secondary'; pathRow.append(code, copy); step2.append(pathRow);
-    const li1 = create('li', null, 'Select “Choose Codex sessions folder” below.'), li3 = create('li', null, 'Confirm the selection. Your browser may say it will upload files; nothing is sent until you press “Upload selected sessions”.');
+    const li1 = create('li', null, 'Select “Choose Codex sessions folder” below.'), li3 = create('li', null, 'Click the “sessions” folder once to highlight it (do not double-click), then press the blue button at the bottom right (“Upload” or “アップロード”). Your browser may say it will upload files; nothing is sent until you press “Upload selected sessions” on this page.');
     how.append(li1, step2, li3);
     root.append(how);
     const input = create('input'); input.type = 'file'; input.hidden = true; input.multiple = true; input.setAttribute('webkitdirectory', '');
     const pick = button('Choose Codex sessions folder', () => input.click());
+    const fileInput = create('input'); fileInput.type = 'file'; fileInput.hidden = true; fileInput.multiple = true; fileInput.accept = '.jsonl';
+    const pickFiles = button('Or choose .jsonl files directly', () => fileInput.click()); pickFiles.className = 'account-secondary';
     const list = create('div', 'codex-list'), msg = create('p', 'flow-help'), error = create('p', 'flow-error');
     msg.setAttribute('role', 'status'); error.setAttribute('role', 'alert');
     const progress = create('progress', 'recording-progress'); progress.max = 100; progress.hidden = true;
     const upload = button('Upload selected sessions', () => run()); upload.hidden = true;
-    root.append(pick, input, list, upload, progress, msg, error);
+    root.append(pick, input, pickFiles, fileInput, list, upload, progress, msg, error);
 
     const rows = [];
     const started = startedAt ? new Date(startedAt).getTime() : 0;
     const refresh = () => { const chosen = rows.filter(r => r.box.checked); upload.disabled = !chosen.length; upload.textContent = chosen.length ? `Upload selected sessions (${chosen.length}, ${fmt(chosen.reduce((n, r) => n + r.file.size, 0))})` : 'Upload selected sessions'; };
-    input.addEventListener('change', async () => {
+    const onPick = async inp => {
       error.textContent = ''; msg.textContent = ''; list.textContent = ''; rows.length = 0; upload.hidden = true;
-      const all = [...input.files].filter(isSession).sort((a, b) => b.lastModified - a.lastModified);
-      if (!all.length) { error.textContent = 'No Codex sessions were found in that folder. Choose the “sessions” folder inside “.codex”.'; return; }
+      const all = [...inp.files].filter(isSession).sort((a, b) => b.lastModified - a.lastModified);
+      if (!all.length) { error.textContent = 'No Codex sessions were found. Choose the “sessions” folder inside “.codex”, or pick the rollout-….jsonl files directly.'; return; }
       const recent = all.filter(f => f.lastModified >= started - 30 * 60 * 1000), others = all.filter(f => !recent.includes(f)).slice(0, 30);
       const add = async (f, checked, parent) => {
         const label = create('label', 'codex-row'), box = create('input'); box.type = 'checkbox'; box.checked = checked; box.addEventListener('change', refresh);
@@ -93,11 +95,12 @@
       for (const f of recent) await add(f, true, list);
       if (others.length) { const d = create('details'); d.append(create('summary', null, `Show earlier sessions (${others.length})`)); list.append(d); for (const f of others) await add(f, false, d); }
       upload.hidden = false; refresh();
-    });
+    };
+    input.addEventListener('change', () => onPick(input)); fileInput.addEventListener('change', () => onPick(fileInput));
 
     async function run() {
       const chosen = rows.filter(r => r.box.checked).map(r => r.file); if (!chosen.length) return;
-      error.textContent = ''; pick.disabled = upload.disabled = true; progress.hidden = false; progress.value = 0;
+      error.textContent = ''; pick.disabled = pickFiles.disabled = upload.disabled = true; progress.hidden = false; progress.value = 0;
       const guard = e => { e.preventDefault(); e.returnValue = ''; }; window.addEventListener('beforeunload', guard);
       try {
         const entries = []; let i = 0;
@@ -118,7 +121,7 @@
         msg.textContent = `Uploaded ${chosen.length} Codex session${chosen.length === 1 ? '' : 's'}.`; progress.hidden = true;
         await onUploaded();
       } catch (err) { error.textContent = err.message || 'Upload failed. Please try again.'; msg.textContent = ''; progress.hidden = true; }
-      finally { window.removeEventListener('beforeunload', guard); pick.disabled = false; refresh(); }
+      finally { window.removeEventListener('beforeunload', guard); pick.disabled = pickFiles.disabled = false; refresh(); }
     }
     return root;
   };

@@ -131,6 +131,8 @@
       } catch (err) { error.textContent = err.message || 'Upload failed. Please try again.'; msg.textContent = ''; progress.hidden = true; }
       finally { window.removeEventListener('beforeunload', guard); pick.disabled = pickFiles.disabled = false; refresh(); }
     }
+    /* Called when the participant says they did not use AI: no log is needed, so the helper is switched off. */
+    root.setSkipped = skipped => { pick.disabled = pickFiles.disabled = upload.disabled = copy.disabled = skipped; list.style.opacity = skipped ? '.45' : ''; if (!skipped) refresh(); };
     return root;
   };
 })();

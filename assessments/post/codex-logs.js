@@ -57,12 +57,15 @@
     const root = create('section', 'codex-picker');
     root.append(create('h2', null, 'Codex interaction log'));
     root.append(create('p', null, 'Codex saves every session on your computer. Select the folder below, tick the sessions you used for this task, and we will package and upload them for you.'));
+    const win = /win/i.test(navigator.platform || navigator.userAgent || '');
+    const path = win ? '%USERPROFILE%\\.codex\\sessions' : '~/.codex/sessions';
     const how = create('ol');
-    for (const t of [
-      'Select “Choose Codex sessions folder”.',
-      'In the window that opens, go to the folder “.codex/sessions” in your home folder. On a Mac press Cmd + Shift + G and type ~/.codex/sessions; on Windows type %USERPROFILE%\\.codex\\sessions in the address bar.',
-      'Confirm the selection. Your browser may say it will upload files; nothing is sent until you press “Upload selected sessions”.'
-    ]) how.append(create('li', null, t));
+    const step2 = create('li'); step2.append(document.createTextNode('In the window that opens, '), create('strong', null, win ? 'click the address bar and paste the path below' : 'press Cmd + Shift + G and paste the path below'), document.createTextNode(win ? ', then press Enter and choose the folder.' : ', then press Enter and choose the folder.'));
+    const pathRow = create('p', 'codex-path'); const code = create('code', null, path);
+    const copy = button('Copy path', () => { const done = () => { copy.textContent = 'Copied'; setTimeout(() => copy.textContent = 'Copy path', 1800); }; try { navigator.clipboard.writeText(path).then(done, () => {}); } catch {} });
+    copy.className = 'account-secondary'; pathRow.append(code, copy); step2.append(pathRow);
+    const li1 = create('li', null, 'Select “Choose Codex sessions folder” below.'), li3 = create('li', null, 'Confirm the selection. Your browser may say it will upload files; nothing is sent until you press “Upload selected sessions”.');
+    how.append(li1, step2, li3);
     root.append(how);
     const input = create('input'); input.type = 'file'; input.hidden = true; input.multiple = true; input.setAttribute('webkitdirectory', '');
     const pick = button('Choose Codex sessions folder', () => input.click());

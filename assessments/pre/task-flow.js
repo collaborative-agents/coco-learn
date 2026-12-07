@@ -41,23 +41,22 @@ window.startAssessmentFlow = async ({panel,assessment,logout,changePassword,onQu
     reset();panel.append(create('h1',null,'Submit your task'));
     const card=create('section','flow-card');panel.append(card);
     card.append(create('p',null,'Upload your completed answer sheet as a PDF and your Codex interaction log.'));
-    card.append(create('p','flow-help','The answer sheet must be no larger than 3 MiB. For the Codex log, use the helper below to find and upload your sessions. If you cannot use it, you can upload a log file manually instead. If you did not use AI, select the option at the bottom.'));
+    card.append(create('p','flow-help','The answer sheet must be no larger than 3 MiB. For the Codex log, use the helper below to find and upload your sessions. If you did not use AI, select the option at the bottom.'));
     const status=create('p','flow-help');status.setAttribute('role','status');const error=create('p','flow-error');error.setAttribute('role','alert');
     const send=async body=>{const r=await fetch('/api/submission-files',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({assessment,...body})});const d=await r.json();if(!r.ok||!d.ok)throw Error(d.error||'Could not save files.');return d;};
     const form=create('form','submission-form');const outcomeLabel=create('label',null,'Completed answer sheet (PDF)');const outcome=create('input');outcome.type='file';outcome.accept='.pdf,application/pdf';outcomeLabel.append(outcome);
-    const logLabel=create('label',null,'Or upload a log file manually (PDF, TXT, Markdown, JSON, HTML or ZIP, up to 3 MiB)');const log=create('input');log.type='file';log.accept='.pdf,.txt,.md,.json,.html,.zip';logLabel.append(log);
-    const noAiLabel=create('label','submission-no-ai');const noAi=create('input');noAi.type='checkbox';noAiLabel.append(noAi,document.createTextNode(' I did not use an AI tool for this task.'));noAi.addEventListener('change',()=>{log.disabled=noAi.checked;});
+    const noAiLabel=create('label','submission-no-ai');const noAi=create('input');noAi.type='checkbox';noAiLabel.append(noAi,document.createTextNode(' I did not use an AI tool for this task.'));
     const next=button('Save files and continue',()=>form.requestSubmit());next.disabled=true;
-    form.append(outcomeLabel,logLabel,noAiLabel,status,error,next);card.append(form);
+    form.append(outcomeLabel,noAiLabel,status,error,next);card.append(form);
     let saved;
     const show=s=>{saved=s;status.textContent=`Answer sheet: ${s.outcome||'not uploaded'} · Interaction log: ${s.noAi?'AI not used':s.interactionLog||'not uploaded'}`;next.disabled=false;};
-    const picker=window.createCodexLogPicker?.({create,button,startedAt:current?.startedAt,api:send,onUploaded:async()=>{noAi.checked=false;log.disabled=false;show(await send({action:'status'}));}});
+    const picker=window.createCodexLogPicker?.({create,button,startedAt:current?.startedAt,api:send,onUploaded:async()=>{noAi.checked=false;show(await send({action:'status'}));}});
     if(picker)card.insertBefore(picker,form);
     try{show(await send({action:'status'}));}catch(e){message(error,e.message);card.append(button('Try again',submissionView));return;}
     const upload=async(kind,file)=>{if(file.size<1||file.size>3*1024*1024)throw Error('Each file must be between 1 byte and 3 MiB.');const bytes=new Uint8Array(await file.arrayBuffer());let binary='';for(let i=0;i<bytes.length;i+=8192)binary+=String.fromCharCode(...bytes.subarray(i,i+8192));return send({action:'upload',kind,filename:file.name,data:btoa(binary)});};
     form.addEventListener('submit',async e=>{e.preventDefault();next.disabled=true;error.textContent='';try{
       if(outcome.files?.[0])show(await upload('outcome',outcome.files[0]));
-      if(noAi.checked)show(await send({action:'no_ai'}));else if(log.files?.[0])show(await upload('interaction_log',log.files[0]));
+      if(noAi.checked)show(await send({action:'no_ai'}));
       if(!saved.complete)throw Error('Upload your answer sheet and interaction log, or confirm that you did not use AI.');
       quizInstructions();
     }catch(err){message(error,err.message);next.disabled=false;}});

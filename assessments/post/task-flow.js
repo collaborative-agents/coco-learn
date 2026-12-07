@@ -45,14 +45,15 @@ window.startAssessmentFlow = async ({panel,assessment,logout,changePassword,onQu
     const status=create('p','flow-help');status.setAttribute('role','status');const error=create('p','flow-error');error.setAttribute('role','alert');
     const send=async body=>{const r=await fetch('/api/submission-files',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({assessment,...body})});const d=await r.json();if(!r.ok||!d.ok)throw Error(d.error||'Could not save files.');return d;};
     const form=create('form','submission-form');const outcomeLabel=create('label',null,'Completed answer sheet (PDF)');const outcome=create('input');outcome.type='file';outcome.accept='.pdf,application/pdf';outcomeLabel.append(outcome);
-    const noAiLabel=create('label','submission-no-ai');const noAi=create('input');noAi.type='checkbox';noAiLabel.append(noAi,document.createTextNode(' I did not use an AI tool for this task.'));
+    const noAiLabel=create('label','submission-no-ai');const noAi=create('input');noAi.type='checkbox';noAiLabel.append(noAi,document.createTextNode(' I did not use any AI tool for this task, so I have no Codex log to upload.'));
     const next=button('Save files and continue',()=>form.requestSubmit());next.disabled=true;
-    form.append(outcomeLabel,noAiLabel,status,error,next);card.append(form);
+    form.append(outcomeLabel,status,error,next);card.append(form);
     let saved;
     const show=s=>{saved=s;status.textContent=`Answer sheet: ${s.outcome||'not uploaded'} · Interaction log: ${s.noAi?'AI not used':s.interactionLog||'not uploaded'}`;next.disabled=false;};
     const picker=window.createCodexLogPicker?.({create,button,startedAt:current?.startedAt,api:send,onUploaded:async()=>{noAi.checked=false;show(await send({action:'status'}));}});
-    if(picker)card.insertBefore(picker,form);
-    try{show(await send({action:'status'}));}catch(e){message(error,e.message);card.append(button('Try again',submissionView));return;}
+    if(picker){picker.append(noAiLabel);card.insertBefore(picker,form);}else form.insertBefore(noAiLabel,status);
+    noAi.addEventListener('change',()=>picker?.setSkipped?.(noAi.checked));
+    try{const s0=await send({action:'status'});show(s0);noAi.checked=!!s0.noAi;picker?.setSkipped?.(noAi.checked);}catch(e){message(error,e.message);card.append(button('Try again',submissionView));return;}
     const upload=async(kind,file)=>{if(file.size<1||file.size>3*1024*1024)throw Error('Each file must be between 1 byte and 3 MiB.');const bytes=new Uint8Array(await file.arrayBuffer());let binary='';for(let i=0;i<bytes.length;i+=8192)binary+=String.fromCharCode(...bytes.subarray(i,i+8192));return send({action:'upload',kind,filename:file.name,data:btoa(binary)});};
     form.addEventListener('submit',async e=>{e.preventDefault();next.disabled=true;error.textContent='';try{
       if(outcome.files?.[0])show(await upload('outcome',outcome.files[0]));

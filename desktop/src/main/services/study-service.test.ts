@@ -3,6 +3,9 @@ import fs from 'fs/promises';
 import JSZip from 'jszip';
 import { registerStudyIpc } from './study-service';
 import type { CocoGatewayClient } from './gateway-client';
+import ActivityLogTooLargeError from '../activity-log-too-large-error';
+
+jest.mock('electron-log', () => ({ info: jest.fn(), warn: jest.fn() }));
 
 jest.mock('electron', () => ({
   app: { getPath: jest.fn().mockReturnValue('/coco') },
@@ -418,6 +421,62 @@ it('automatically attaches the recorded activity report', async () => {
     300000,
   );
   expect(recorder.completeAndDelete).toHaveBeenCalled();
+});
+
+it.each(['upload limit', 'local log limit'])(
+  'omits an oversized recording before upload (%s)',
+  async (limit) => {
+    const recording = Buffer.alloc(22 * 1024 * 1024, 'a');
+    const encode = jest.spyOn(recording, 'toString');
+    const recorder = fakeRecorder(recording);
+    if (limit === 'local log limit')
+      recorder.buildAutomaticLog.mockRejectedValue(
+        new ActivityLogTooLargeError('too large'),
+      );
+    const { invoke, requestJson } = fixture(
+      { completed_at: '2026-10-07T12:30:00Z' },
+      recorder,
+    );
+    (dialog.showOpenDialog as jest.Mock).mockResolvedValue({
+      canceled: false,
+      filePaths: ['/chosen/answer.pdf'],
+    });
+    (fs.stat as jest.Mock).mockResolvedValue({ size: 12 });
+    (fs.readFile as jest.Mock).mockResolvedValue(Buffer.from('%PDF-answer'));
+    await invoke('post-assessment-select-execution-files', 'outcome');
+    await invoke('post-assessment-submit-execution', questionnaire);
+    expect(requestJson).toHaveBeenCalledTimes(1);
+    const body = requestJson.mock.calls[0][2];
+    expect(body.interaction_logs).toEqual([]);
+    expect(body.outcome.data).toBe(
+      Buffer.from('%PDF-answer').toString('base64'),
+    );
+    expect(body.questionnaire.decision).toBe(questionnaire.decision);
+    expect(Buffer.byteLength(JSON.stringify(body))).toBeLessThan(
+      28 * 1024 * 1024,
+    );
+    expect(encode).not.toHaveBeenCalled();
+    expect(recorder.completeAndDelete).toHaveBeenCalledTimes(1);
+  },
+);
+
+it('retains the recording and selected answer sheet when submission fails', async () => {
+  const recorder = fakeRecorder(Buffer.alloc(22 * 1024 * 1024));
+  const { invoke, requestJson } = fixture({ success: true }, recorder);
+  (dialog.showOpenDialog as jest.Mock).mockResolvedValue({
+    canceled: false,
+    filePaths: ['/chosen/answer.pdf'],
+  });
+  (fs.stat as jest.Mock).mockResolvedValue({ size: 12 });
+  (fs.readFile as jest.Mock).mockResolvedValue(Buffer.from('%PDF-answer'));
+  await invoke('post-assessment-select-execution-files', 'outcome');
+  requestJson.mockRejectedValueOnce(new Error('offline'));
+  await expect(
+    invoke('post-assessment-submit-execution', questionnaire),
+  ).rejects.toThrow('offline');
+  expect(recorder.completeAndDelete).not.toHaveBeenCalled();
+  await invoke('post-assessment-submit-execution', questionnaire);
+  expect(recorder.completeAndDelete).toHaveBeenCalledTimes(1);
 });
 
 it('requires the generated recording report and rejects manual log files', async () => {

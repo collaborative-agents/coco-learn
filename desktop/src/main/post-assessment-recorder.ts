@@ -4,6 +4,7 @@ import fs from 'fs/promises';
 import path from 'path';
 import { app, desktopCapturer, screen } from 'electron';
 import { readActivity } from './activity-store';
+import ActivityLogTooLargeError from './activity-log-too-large-error';
 import {
   readConversations,
   type StoredConversation,
@@ -577,7 +578,7 @@ body{font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:
 </body></html>`;
     const data = Buffer.from(html, 'utf8');
     if (data.length > MAX_LOG_BYTES)
-      throw new Error(
+      throw new ActivityLogTooLargeError(
         'The automatic activity log exceeds 62 MiB. Remove some captures before submitting.',
       );
     return { filename: 'post-assessment-activity-log.html', data };

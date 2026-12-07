@@ -5,6 +5,7 @@ import path from 'path';
 import type { IpcMain } from 'electron';
 import type { CocoGatewayClient } from './gateway-client';
 import validReflection from './valid-reflection';
+import ActivityLogTooLargeError from '../activity-log-too-large-error';
 import type { StudyState } from '../../shared/study';
 import registerTrainingMaterialsIpc from './training-materials-ipc';
 import registerTrainingSubmissionIpc from './training-submission-ipc';
@@ -32,6 +33,8 @@ type StudyActivityRecorder = Pick<
 
 const MAX_POST_ASSESSMENT_FILE_BYTES = 64 * 1024 * 1024;
 const MAX_POST_ASSESSMENT_TOTAL_BYTES = 72 * 1024 * 1024;
+// Match the production proxy's request limit, including base64 and JSON.
+const MAX_EXECUTION_REQUEST_BYTES = 28 * 1024 * 1024;
 const MAX_DELIVERABLE_BYTES = 20 * 1024 * 1024;
 const MAX_DELIVERABLE_FILES = 5;
 
@@ -241,9 +244,7 @@ export function registerStudyIpc(
     async (_event, taskId: unknown, filename: unknown, attemptId?: unknown) => {
       if (
         typeof taskId !== 'string' ||
-        !/^(day-[1-7]|pre-assessment|post-assessment)$/.test(
-          taskId,
-        )
+        !/^(day-[1-7]|pre-assessment|post-assessment)$/.test(taskId)
       )
         throw new Error('Invalid submission.');
       if (
@@ -282,9 +283,7 @@ export function registerStudyIpc(
     });
   });
   const activeAssessments = new Set<string>();
-  (
-    ['pre-assessment', 'post-assessment'] as const
-  ).forEach((assessment) => {
+  (['pre-assessment', 'post-assessment'] as const).forEach((assessment) => {
     let selectedOutcomePath: string | null = null;
     const recorder =
       assessment === 'post-assessment'
@@ -295,10 +294,16 @@ export function registerStudyIpc(
       else activeAssessments.delete(assessment);
       onPostAssessmentActiveChange(activeAssessments.size > 0);
     };
-    ipc.handle(`${assessment}-retake`, (_event, section: string, completedAt: string) =>
-      request(`/${assessment}/retake/${encodeURIComponent(section)}`, 'POST', {
-        completed_at: completedAt,
-      }),
+    ipc.handle(
+      `${assessment}-retake`,
+      (_event, section: string, completedAt: string) =>
+        request(
+          `/${assessment}/retake/${encodeURIComponent(section)}`,
+          'POST',
+          {
+            completed_at: completedAt,
+          },
+        ),
     );
     ipc.handle(`study-upload-${assessment}-toolkit`, async () => {
       const me = (await request('/me')) as unknown as StudyState;
@@ -402,8 +407,17 @@ export function registerStudyIpc(
         const questionnaire = validQuestionnaire(rawQuestionnaire);
         if (!selectedOutcomePath)
           throw new Error('Choose your completed answer sheet as a PDF.');
-        const automaticLog = await recorder.buildAutomaticLog();
-        if (!automaticLog)
+        let automaticLog:
+          | Awaited<ReturnType<StudyActivityRecorder['buildAutomaticLog']>>
+          | undefined;
+        let recordingTooLarge = false;
+        try {
+          automaticLog = await recorder.buildAutomaticLog();
+        } catch (error) {
+          if (!(error instanceof ActivityLogTooLargeError)) throw error;
+          recordingTooLarge = true;
+        }
+        if (!automaticLog && !recordingTooLarge)
           throw new Error(
             'Task activity recording is required before submitting. Start or resume recording and try again.',
           );
@@ -416,34 +430,51 @@ export function registerStudyIpc(
             'Each submission file must be between 1 byte and 64 MiB.',
           );
         const outcomeData = await fs.readFile(selectedOutcomePath);
-        if (
-          outcomeData.length + automaticLog.data.length >
-          MAX_POST_ASSESSMENT_TOTAL_BYTES
-        )
-          throw new Error('The combined submission files exceed 72 MiB.');
+        const body = {
+          questionnaire: {
+            decision: questionnaire.decision,
+            reasoning: questionnaire.reasoning,
+            ai_use: questionnaire.aiUse,
+            alternatives: questionnaire.alternatives,
+            challenge: questionnaire.challenge,
+            ownership: questionnaire.ownership,
+          },
+          outcome: {
+            filename: path.basename(selectedOutcomePath),
+            data: outcomeData.toString('base64'),
+          },
+          interaction_logs: [] as { filename: string; data: string }[],
+        };
+        const bodyBytes = Buffer.byteLength(JSON.stringify(body), 'utf8');
+        if (bodyBytes > MAX_EXECUTION_REQUEST_BYTES)
+          throw new Error(
+            'The answer sheet is too large to upload. Save a smaller PDF and try again.',
+          );
+        if (automaticLog) {
+          // Check the encoded request size before encoding or uploading the log.
+          const logFile = { filename: automaticLog.filename, data: '' };
+          const logBytes =
+            Buffer.byteLength(JSON.stringify(logFile), 'utf8') +
+            4 * Math.ceil(automaticLog.data.length / 3);
+          if (
+            bodyBytes + logBytes <= MAX_EXECUTION_REQUEST_BYTES &&
+            outcomeData.length + automaticLog.data.length <=
+              MAX_POST_ASSESSMENT_TOTAL_BYTES
+          ) {
+            body.interaction_logs.push({
+              ...logFile,
+              data: automaticLog.data.toString('base64'),
+            });
+          } else recordingTooLarge = true;
+        }
+        if (recordingTooLarge)
+          log.info(
+            `[${assessment}] Omitting oversized activity recording; submitting answer sheet and questionnaire.`,
+          );
         const result = await request(
           `/${assessment}/execution`,
           'POST',
-          {
-            questionnaire: {
-              decision: questionnaire.decision,
-              reasoning: questionnaire.reasoning,
-              ai_use: questionnaire.aiUse,
-              alternatives: questionnaire.alternatives,
-              challenge: questionnaire.challenge,
-              ownership: questionnaire.ownership,
-            },
-            outcome: {
-              filename: path.basename(selectedOutcomePath),
-              data: outcomeData.toString('base64'),
-            },
-            interaction_logs: [
-              {
-                filename: automaticLog.filename,
-                data: automaticLog.data.toString('base64'),
-              },
-            ],
-          },
+          body,
           300000,
         );
         selectedOutcomePath = null;

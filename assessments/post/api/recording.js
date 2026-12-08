@@ -14,13 +14,29 @@ export default async function handler(req, res) {
   try {
     const body = parseBody(req) || {};
     const { assessment, action } = body;
-    if (!['pre', 'post'].includes(assessment) || !['status', 'start', 'complete'].includes(action)) return res.status(400).json({ ok: false, error: 'Invalid request.' });
+    if (!['pre', 'post'].includes(assessment) || !['status', 'start', 'complete', 'live_start', 'live_complete'].includes(action)) return res.status(400).json({ ok: false, error: 'Invalid request.' });
     const db = await database();
     const user = await participantForSession(db, getSession(req));
     if (!user) return res.status(401).json({ ok: false, error: 'Please sign in.' });
     const key = { assessment, participantId: user.username };
-    if (!await db.collection('assessment_questionnaires').findOne(key)) return res.status(409).json({ ok: false, error: 'Complete the questionnaire first.' });
     const recordings = db.collection('assessment_recordings');
+    // The in-browser recording runs from the start of the task, so it is accepted before the questionnaire.
+    if (action === 'live_start') {
+      const ext = { 'video/webm': 'webm', 'video/mp4': 'mp4' }[body.contentType];
+      if (!ext) return res.status(400).json({ ok: false, error: 'This browser records in an unsupported format.' });
+      const objectName = `${assessment}-assessment/${user.username}_${stamp()}_screen.${ext}`;
+      const uploadUrl = await createUploadSession({ objectName, contentType: body.contentType, origin: requestOrigin(req) });
+      await recordings.insertOne({ ...key, objectName, filename: `screen-recording.${ext}`, size: 0, live: true, status: 'pending', createdAt: new Date() });
+      return res.status(200).json({ ok: true, uploadUrl, objectName });
+    }
+    if (action === 'live_complete') {
+      const found = typeof body.objectName === 'string' ? await recordings.findOne({ ...key, objectName: body.objectName, live: true }) : null;
+      if (!found) return res.status(404).json({ ok: false, error: 'Upload not found.' });
+      if (!Number.isInteger(body.size) || body.size < 1) return res.status(400).json({ ok: false, error: 'Invalid recording size.' });
+      await recordings.updateOne({ ...key, objectName: body.objectName }, { $set: { status: 'uploaded', size: body.size, uploadedAt: new Date() } });
+      return res.status(200).json({ ok: true });
+    }
+    if (!await db.collection('assessment_questionnaires').findOne(key)) return res.status(409).json({ ok: false, error: 'Complete the questionnaire first.' });
     if (action === 'status') {
       const done = await recordings.find({ ...key, status: 'uploaded' }).toArray();
       return res.status(200).json({ ok: true, complete: done.length > 0, recordings: done.map(r => ({ filename: r.filename, size: r.size, uploadedAt: r.uploadedAt })) });

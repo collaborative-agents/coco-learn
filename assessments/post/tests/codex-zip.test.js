@@ -29,3 +29,15 @@ test('browser ZIP writer produces a valid archive that round-trips', async () =>
   assert.ok(out['sessions/2026/12/01/rollout-a.jsonl'].equals(big)); assert.ok(out['manifest.json'].equals(small));
   assert.ok(blob.size < big.length / 4, 'deflate should shrink repetitive logs');
 });
+test('an uploaded ZIP is accepted only when it holds Codex sessions', async () => {
+  const zip = async name => window.codexLogs.buildZip([{ name, data: new Uint8Array([1, 2, 3]), time: new Date() }]);
+  const check = async blob => window.codexLogs.hasSessions(await window.codexLogs.zipNames(blob));
+  assert.equal(await check(await zip('rollout-2026-12-09T01-02-03-abc.jsonl')), true);
+  assert.equal(await check(await zip('sessions/2026/12/09/rollout-a.jsonl')), true);
+  assert.equal(await check(await zip('answer_template.docx')), false);
+  assert.equal(await check(new Blob(['not a zip at all, just text'])), false);
+});
+test('the prompt for Codex carries the task time window and the ZIP name', () => {
+  const prompt = window.codexLogs.finderPrompt({ assessment: 'pre', startedAt: '2026-12-09T01:00:00Z', endedAt: '2026-12-09T02:00:00Z' });
+  for (const part of ['2026-12-09T01:00:00.000Z to 2026-12-09T02:00:00.000Z', 'coco-pre-codex-log.zip', 'Do not include this current session']) assert.ok(prompt.includes(part), part);
+});

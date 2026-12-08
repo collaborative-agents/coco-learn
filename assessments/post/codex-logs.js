@@ -52,29 +52,68 @@
     } catch { return ''; }
   }
 
-  window.codexLogs = { buildZip, crc32 };
-  window.createCodexLogPicker = ({ create, button, startedAt, api, onUploaded }) => {
+  /* File names listed in a ZIP's central directory, so a wrong archive is caught before upload. */
+  async function zipNames(file) {
+    const tail = new Uint8Array(await file.slice(Math.max(0, file.size - 65558)).arrayBuffer());
+    const view = new DataView(tail.buffer);
+    let end = tail.length - 22; while (end >= 0 && view.getUint32(end, true) !== 0x06054b50) end--;
+    if (end < 0) return null;
+    const count = view.getUint16(end + 10, true), size = view.getUint32(end + 12, true), start = view.getUint32(end + 16, true);
+    const dir = new Uint8Array(await file.slice(start, start + size).arrayBuffer()), dv = new DataView(dir.buffer), names = [];
+    for (let i = 0, p = 0; i < count && p + 46 <= dir.length; i++) {
+      if (dv.getUint32(p, true) !== 0x02014b50) return null;
+      const n = dv.getUint16(p + 28, true);
+      names.push(new TextDecoder().decode(dir.subarray(p + 46, p + 46 + n)));
+      p += 46 + n + dv.getUint16(p + 30, true) + dv.getUint16(p + 32, true);
+    }
+    return names;
+  }
+  const hasSessions = names => !!names && names.some(n => /(^|[\\/])rollout-[^\\/]*\.jsonl$/.test(n) && !n.startsWith('__MACOSX'));
+  const zipName = assessment => `coco-${assessment}-codex-log.zip`;
+  function finderPrompt({ assessment, startedAt, endedAt }) {
+    const iso = v => v ? new Date(v).toISOString() : 'unknown';
+    const files = assessment === 'post' ? 'draft_plans.docx, budget.xlsx, contracts.pdf, team_notes.docx' : 'draft_allocations.docx, roster.xlsx, requirements.docx, quality_history.docx';
+    return [
+      'Please collect my Codex session logs for a study task so that I can upload them.',
+      '',
+      `Task time window (UTC): ${iso(startedAt)} to ${iso(endedAt)}`,
+      `The task is about Meridian Analytics and uses files such as ${files}.`,
+      '',
+      '1. Look in the sessions and archived_sessions folders inside my Codex home folder (CODEX_HOME if it is set, otherwise .codex in my home folder) for rollout-*.jsonl files.',
+      '2. Select every session that has messages inside the time window and is about this task. Do not include this current session.',
+      `3. Copy those files, completely unchanged, into one ZIP named ${zipName(assessment)} in my Downloads folder. Do not edit, shorten or summarize any log.`,
+      '4. Tell me the full path of the ZIP and list the files in it. If you find no matching session, say so and do not create a ZIP.',
+      '',
+      'Do not upload or send anything anywhere.'
+    ].join('\n');
+  }
+
+  window.codexLogs = { buildZip, crc32, zipNames, hasSessions, finderPrompt };
+  window.createCodexLogPicker = ({ create, button, assessment, startedAt, endedAt, api, onUploaded }) => {
     const root = create('section', 'codex-picker');
-    root.append(create('h2', null, 'Codex interaction log'));
-    root.append(create('p', null, 'Codex saves every session on your computer. Pick the session files you used for this task, and we will package and upload them for you.'));
-    const win = /win/i.test(navigator.platform || navigator.userAgent || '');
-    const path = win ? '%USERPROFILE%\\.codex\\sessions' : '~/.codex/sessions';
+    root.append(create('h2', null, '1. Codex log'));
+    const prompt = finderPrompt({ assessment, startedAt, endedAt });
     const how = create('ol');
-    const step2 = create('li'); step2.append(document.createTextNode('In the window that opens, '), create('strong', null, win ? 'click the address bar and paste the path below' : 'press Cmd + Shift + G and paste the path below'), document.createTextNode(', then press Enter. Codex keeps sessions in folders by date (year, month, day): open the folder for the day you did the task.'));
-    const pathRow = create('p', 'codex-path'); const code = create('code', null, path);
-    const copy = button('Copy path', () => { const done = () => { copy.textContent = 'Copied'; setTimeout(() => copy.textContent = 'Copy path', 1800); }; try { navigator.clipboard.writeText(path).then(done, () => {}); } catch {} });
-    copy.className = 'account-secondary'; pathRow.append(code, copy); step2.append(pathRow);
-    how.append(create('li', null, 'Select “Choose Codex session files” below.'), step2, create('li', null, 'Select the rollout-….jsonl file(s) from your task (hold Cmd or Ctrl to select several), then press Open. If you worked on more than one day, repeat from step 1 and the files will be added to the list. Nothing is sent until you press “Upload selected sessions” on this page.'));
-    root.append(how);
-    const fileInput = create('input'); fileInput.type = 'file'; fileInput.hidden = true; fileInput.multiple = true; fileInput.accept = '.jsonl';
-    const pickFiles = button('Choose Codex session files', () => fileInput.click());
-    const input = create('input'); input.type = 'file'; input.hidden = true; input.multiple = true; input.setAttribute('webkitdirectory', '');
-    const pick = button('Or choose the whole sessions folder', () => input.click()); pick.className = 'account-secondary';
-    const list = create('div', 'codex-list'), msg = create('p', 'flow-help'), error = create('p', 'flow-error');
+    const step1 = create('li');
+    const copy = button('Copy prompt', () => { const done = () => { copy.textContent = 'Copied'; setTimeout(() => copy.textContent = 'Copy prompt', 1800); }; try { navigator.clipboard.writeText(prompt).then(done, () => { details.open = true; }); } catch { details.open = true; } });
+    const details = create('details'); details.append(create('summary', null, 'Show the prompt'), create('pre', 'codex-prompt', prompt));
+    step1.append(document.createTextNode('Copy this prompt. '), copy, details);
+    const step2 = create('li'); step2.append(document.createTextNode('Open a '), create('strong', null, 'new'), document.createTextNode(' Codex chat, paste it, and send. Approve if Codex asks for permission.'));
+    const step3 = create('li'); step3.append(document.createTextNode('Upload the file it makes in your Downloads folder: '), create('strong', null, zipName(assessment)));
+    how.append(step1, step2, step3); root.append(how);
+    const zipInput = create('input'); zipInput.type = 'file'; zipInput.hidden = true; zipInput.accept = '.zip,application/zip';
+    const pickZip = button('Upload the ZIP file', () => zipInput.click());
+    const msg = create('p', 'flow-help'), error = create('p', 'flow-error');
     msg.setAttribute('role', 'status'); error.setAttribute('role', 'alert');
     const progress = create('progress', 'recording-progress'); progress.max = 100; progress.hidden = true;
+    const fallback = create('details'); fallback.append(create('summary', null, 'Codex could not make the file?'));
+    fallback.append(create('p', 'flow-help', `Pick the rollout-….jsonl files yourself. They are in ${/win/i.test(navigator.platform || '') ? '%USERPROFILE%\\.codex\\sessions (paste this into the address bar of the file window)' : '~/.codex/sessions (press Cmd + Shift + G in the file window and paste this)'}, in folders by year, month and day.`));
+    const fileInput = create('input'); fileInput.type = 'file'; fileInput.hidden = true; fileInput.multiple = true; fileInput.accept = '.jsonl';
+    const pickFiles = button('Choose session files', () => fileInput.click()); pickFiles.className = 'account-secondary';
+    const list = create('div', 'codex-list');
     const upload = button('Upload selected sessions', () => run()); upload.hidden = true;
-    root.append(pickFiles, fileInput, pick, input, list, upload, progress, msg, error);
+    fallback.append(pickFiles, fileInput, list, upload);
+    root.append(pickZip, zipInput, progress, msg, error, fallback);
 
     const rows = [], picked = new Map(), ticked = new Map();
     const started = startedAt ? new Date(startedAt).getTime() : 0;
@@ -104,17 +143,13 @@
       for (const f of found) picked.set(keyOf(f), f);
       inp.value = ''; render();
     };
-    input.addEventListener('change', () => onPick(input)); fileInput.addEventListener('change', () => onPick(fileInput));
+    fileInput.addEventListener('change', () => onPick(fileInput));
 
-    async function run() {
-      const chosen = rows.filter(r => r.box.checked).map(r => r.file); if (!chosen.length) return;
-      error.textContent = ''; pick.disabled = pickFiles.disabled = upload.disabled = true; progress.hidden = false; progress.value = 0;
+    async function send(makeZip, done) {
+      error.textContent = ''; pickZip.disabled = pickFiles.disabled = upload.disabled = true; progress.hidden = false; progress.value = 0;
       const guard = e => { e.preventDefault(); e.returnValue = ''; }; window.addEventListener('beforeunload', guard);
       try {
-        const entries = []; let i = 0;
-        for (const f of chosen) { msg.textContent = `Packaging ${++i} of ${chosen.length}…`; entries.push({ name: 'sessions/' + (f.webkitRelativePath ? f.webkitRelativePath.split('/').slice(-4).join('/') : f.name), data: new Uint8Array(await f.arrayBuffer()), time: new Date(f.lastModified) }); }
-        entries.push({ name: 'manifest.json', data: new TextEncoder().encode(JSON.stringify({ taskStartedAt: startedAt || null, packagedAt: new Date().toISOString(), sessions: chosen.map(f => ({ file: f.name, lastModified: new Date(f.lastModified).toISOString(), size: f.size })) }, null, 2)), time: new Date() });
-        const zip = await window.codexLogs.buildZip(entries);
+        const zip = await makeZip();
         msg.textContent = 'Preparing upload…';
         const s = await api({ action: 'log_start', size: zip.size });
         await new Promise((resolve, reject) => {
@@ -126,13 +161,27 @@
         });
         msg.textContent = 'Finishing…';
         await api({ action: 'log_complete', objectName: s.objectName });
-        msg.textContent = `Uploaded ${chosen.length} Codex session${chosen.length === 1 ? '' : 's'}.`; progress.hidden = true;
+        msg.textContent = done;
         await onUploaded();
-      } catch (err) { error.textContent = err.message || 'Upload failed. Please try again.'; msg.textContent = ''; progress.hidden = true; }
-      finally { window.removeEventListener('beforeunload', guard); pick.disabled = pickFiles.disabled = false; refresh(); }
+      } catch (err) { error.textContent = err.message || 'Upload failed. Please try again.'; msg.textContent = ''; }
+      finally { progress.hidden = true; window.removeEventListener('beforeunload', guard); pickZip.disabled = pickFiles.disabled = false; refresh(); }
     }
-    /* Called when the participant says they did not use AI: no log is needed, so the helper is switched off. */
-    root.setSkipped = skipped => { pick.disabled = pickFiles.disabled = upload.disabled = copy.disabled = skipped; list.style.opacity = skipped ? '.45' : ''; if (!skipped) refresh(); };
+    zipInput.addEventListener('change', async () => {
+      const file = zipInput.files[0]; zipInput.value = ''; if (!file) return;
+      error.textContent = ''; msg.textContent = '';
+      const names = await zipNames(file).catch(() => null);
+      if (!hasSessions(names)) { error.textContent = `This file has no Codex session logs in it. Choose ${zipName(assessment)} from your Downloads folder.`; return; }
+      await send(async () => file, 'Codex log uploaded.');
+    });
+    async function run() {
+      const chosen = rows.filter(r => r.box.checked).map(r => r.file); if (!chosen.length) return;
+      await send(async () => {
+        const entries = []; let i = 0;
+        for (const f of chosen) { msg.textContent = `Packaging ${++i} of ${chosen.length}…`; entries.push({ name: 'sessions/' + f.name, data: new Uint8Array(await f.arrayBuffer()), time: new Date(f.lastModified) }); }
+        entries.push({ name: 'manifest.json', data: new TextEncoder().encode(JSON.stringify({ taskStartedAt: startedAt || null, packagedAt: new Date().toISOString(), sessions: chosen.map(f => ({ file: f.name, lastModified: new Date(f.lastModified).toISOString(), size: f.size })) }, null, 2)), time: new Date() });
+        return window.codexLogs.buildZip(entries);
+      }, `Uploaded ${chosen.length} Codex session${chosen.length === 1 ? '' : 's'}.`);
+    }
     return root;
   };
 })();

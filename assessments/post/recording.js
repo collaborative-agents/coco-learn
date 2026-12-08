@@ -4,22 +4,33 @@ window.showRecordingUpload = async ({assessment}) => {
   const make=(tag,text,cls)=>{const e=document.createElement(tag);if(text!==undefined&&text!==null)e.textContent=text;if(cls)e.className=cls;return e;};
   const api=async body=>{const res=await fetch('/api/recording',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({assessment,...body})});const data=await res.json().catch(()=>({}));if(!res.ok||!data.ok)throw Error(data.error||'Something went wrong. Please try again.');return data;};
   const MAX=10*1024**3;const fmt=n=>n>=1024**3?(n/1024**3).toFixed(2)+' GB':(n/1024**2).toFixed(1)+' MB';
-  let status;
+  let status,saveError='';
+  if(window.screenRecorder){
+    const wait=make('p','Saving your screen recording. Please keep this page open.');wait.setAttribute('role','status');wrap.append(wait);
+    try{await window.screenRecorder.finish();}catch(e){saveError=e.message||'Your screen recording could not be saved.';}
+    wrap.textContent='';
+  }
   try{status=await api({action:'status'});}catch(e){wrap.append(make('h1','Unable to load your upload page'),make('p',e.message,'flow-error'));const retry=make('button','Try again','account-primary');retry.type='button';retry.addEventListener('click',()=>window.showRecordingUpload({assessment}));wrap.append(retry);return;}
+  if(saveError){
+    wrap.append(make('h1','Your recording is not saved yet'),make('p',`${saveError} Check your connection and try again.`,'flow-error'));
+    const retry=make('button','Try again','account-primary');retry.type='button';retry.addEventListener('click',()=>window.showRecordingUpload({assessment}));
+    const instead=make('button','Upload a video file instead','account-secondary');instead.type='button';instead.addEventListener('click',()=>form());
+    const actions=make('div',null,'account-actions');actions.append(retry,instead);wrap.append(actions);return;
+  }
   if(status.complete){
     const hero=make('section',null,'celebrate');hero.setAttribute('role','status');
     hero.append(make('h1','Congratulations! 🎉'),make('p','You have completed the assessment!','celebrate-lead'),make('p','You may now close this page.'));
     wrap.append(hero);
-    const card=make('section',null,'flow-card');card.append(make('h2','Your uploaded recording'));
+    const card=make('section',null,'flow-card');card.append(make('h2','Your saved screen recording'));
     const list=make('ul');for(const r of status.recordings)list.append(make('li',`${r.filename} (${fmt(r.size)})`));card.append(list);
-    const again=make('button','Upload a different recording','account-secondary');again.type='button';again.addEventListener('click',form);
+    const again=make('button','Upload another video file','account-secondary');again.type='button';again.addEventListener('click',()=>form());
     const actions=make('div',null,'account-actions');actions.append(again);card.append(actions);wrap.append(card);return;
   }
   form();
   function form(){
     wrap.textContent='';window.scrollTo(0,0);wrap.append(make('h1','Upload your screen recording'));
     const box=make('section',null,'flow-card');
-    box.append(make('p','Your questionnaire has been saved. Now stop your screen recording and upload the video file here. This is the last step.'));
+    box.append(make('p','Your questionnaire has been saved. No screen recording has been received from this page, so please stop your own screen recorder and upload the video file here. This is the last step.'));
     const steps=make('ol');for(const t of ['Stop your screen recording and save the video file.','Choose the file below (.mp4, .mov, .m4v, .webm or .mkv, up to 10 GB).','Select Upload and keep this page open until it says the upload is complete. Large videos can take several minutes.'])steps.append(make('li',t));box.append(steps);
     const f=make('form',null,'submission-form');const label=make('div',null,'file-picker');label.append(make('span','Screen recording','file-picker-title'));const input=make('input');input.type='file';input.accept='video/*,.mp4,.mov,.m4v,.webm,.mkv';input.hidden=true;
     const pick=make('button','Choose file');pick.type='button';const picked=make('span','No file selected','file-picker-name');pick.addEventListener('click',()=>input.click());

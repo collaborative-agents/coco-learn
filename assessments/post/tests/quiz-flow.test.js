@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import vm from 'node:vm';
 
-test('finished task shows instructions and requires recording confirmation, including on reload', async () => {
+test('finished task shows submission and then the rules for the questions', async () => {
   class Element {
     constructor(tag) { this.tag=tag; this.children=[]; this.listeners={}; this.checked=false; this.disabled=false; }
     set textContent(value) { this.text=value; this.children=[]; }
@@ -24,12 +24,9 @@ test('finished task shows instructions and requires recording confirmation, incl
   assert.ok(find(panel,n=>n.textContent==='Submit your task'));
   const submitForm=find(panel,n=>n.tag==='form');await submitForm.listeners.submit({preventDefault(){}});
   assert.ok(find(panel,n=>n.textContent==='Before the questions'));
-  assert.ok(find(panel,n=>n.tag==='strong'&&n.textContent.includes('stay in this window')));
-  assert.ok(find(panel,n=>n.tag==='strong'&&n.textContent.includes('Record your screen throughout both parts')));
-  find(panel,n=>n.textContent==='Continue').click();
-  const next=find(panel,n=>n.textContent==='Start questions'); const check=find(panel,n=>n.tag==='input');
-  assert.equal(next.disabled,true); next.click(); assert.equal(quizOpened,false);
-  check.checked=true;check.listeners.change();assert.equal(next.disabled,false);next.click();assert.equal(quizOpened,true);
+  assert.ok(find(panel,n=>n.tag==='strong'&&n.textContent.includes('Stay in this window')));
+  assert.equal(find(panel,n=>n.tag==='input'&&n.type==='checkbox'),undefined,'there is no way to opt out of the log');
+  assert.equal(quizOpened,false);find(panel,n=>n.textContent==='Start questions').click();assert.equal(quizOpened,true);
 });
 
 test('task screen includes the full handout and a reference download button', async () => {
@@ -49,7 +46,8 @@ test('task screen includes the full handout and a reference download button', as
   await window.startAssessmentFlow({panel,assessment:'pre',logout:new Element('button'),changePassword:new Element('button'),onQuiz:()=>{}});
   const flatten=n=>[n,...(n.children||[]).flatMap(flatten)];
   assert.ok(flatten(panel).some(n=>n.tag==='strong'&&n.textContent==='Start a new Codex chat'));
-  assert.ok(flatten(panel).some(n=>n.tag==='strong'&&n.textContent==='submit them'));
+  assert.ok(flatten(panel).some(n=>n.tag==='strong'&&n.textContent==='submit your Codex log'));
+  for(const text of ['by collaborating with AI','You cannot use AI for those questions.','Record your screen'])assert.ok(flatten(panel).some(n=>n.tag==='strong'&&n.textContent===text),text);
   await flatten(panel).find(n=>n.textContent==='Continue to task').click();
   const rendered=flatten(panel).map(n=>n.textContent);
   for(const line of handout.text.split(/\r?\n/).map(s=>s.trim()).filter(Boolean))assert.ok(rendered.includes(line.replace(/^(?:•\s*|\d+\.\s*)/,'')),`missing: ${line}`);

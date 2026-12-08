@@ -758,13 +758,15 @@ class AiTutoringProcessor(SegmentProcessor):
     ) -> None:
         if not self._obs_subscribers:
             return
-        # Pause / struggle events are mechanical signals that the user is stuck —
-        # bypass the JSON classifier (the observation text for these may not even
-        # be JSON, e.g. the prefixed "[Struggle trigger — …]" string from
-        # ProgressDetector._fire).
+        # Struggle events are Judge-approved nudges — bypass the JSON classifier
+        # (the observation text is the prefixed "[Struggle trigger — …]" string
+        # from ProgressDetector._fire, not JSON). Pause events are classified
+        # like any other observation: no input alone does not mean stuck (the
+        # user may be reading, watching, or waiting on an AI), so the observer's
+        # verdict decides and the Judge weighs idle time as evidence.
         if type_ == "discernment_opportunity":
             status = "discernment_opportunity"
-        elif type_ in ("pause", "struggle"):
+        elif type_ == "struggle":
             status = "stuck"
         else:
             status = _classify_observation_status(

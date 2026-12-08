@@ -15,12 +15,16 @@ Standalone task and questionnaire website. The companion `pre-assessment` and
 
 Reference ZIPs are provisioned in MongoDB for authenticated participants.
 Evaluation ZIPs are stored separately and accessible only to administrators;
-they are not yet used for grading. The site asks participants to confirm that
-recording has started, but does not verify or perform the recording itself.
-Answer sheets and external AI interaction logs are uploaded after the task and
-stored in MongoDB, with administrator-only downloads. Each file is limited to
-3 MiB. Participants who did not use AI can indicate that instead of a log.
-After the questionnaire, a final page asks the participant to upload their screen
+they are not yet used for grading. From before the task until the questionnaire is
+submitted, the site records the participant's entire screen in the browser
+(`session-guard.js`) and sends it to Cloud Storage in pieces while recording. A
+participant whose browser cannot record may use their own recorder instead.
+Switching to another tab or app during the questions shows a reminder.
+Answer sheets are stored in MongoDB (3 MiB limit). For the Codex log the site gives
+a prompt that has Codex collect the session files into one ZIP, which is uploaded
+to Cloud Storage. Downloads through the site are administrator-only.
+After the questionnaire, the final page finishes the in-browser recording, or, if none
+was received, asks the participant to upload a screen
 recording (.mp4, .mov, .m4v, .webm or .mkv, up to 10 GB). The browser uploads it
 straight to Google Cloud Storage over a resumable upload session created by
 `/api/recording`, so the video never passes through Vercel. Files land in

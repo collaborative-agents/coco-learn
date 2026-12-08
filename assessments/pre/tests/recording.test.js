@@ -36,3 +36,15 @@ test('participants start and complete uploads under the assessment folder',async
   const status=(await call({assessment:'pre',action:'status'},user)).body;
   assert.equal(status.complete,true);assert.equal(status.recordings[0].filename,'my screen.MP4');
 });
+
+test('the in-browser recording can start before the questionnaire and is completed with its size',async()=>{
+  assert.equal((await call({assessment:'post',action:'live_start',contentType:'video/webm'},'')).statusCode,401);
+  assert.equal((await call({assessment:'post',action:'live_start',contentType:'text/html'},user)).statusCode,400);
+  const start=await call({assessment:'post',action:'live_start',contentType:'video/webm'},user);
+  assert.match(start.body.objectName,/^post-assessment\/prolific123_\d{8}T\d{6}Z_screen\.webm$/);
+  assert.equal((await call({assessment:'post',action:'live_complete',objectName:start.body.objectName,size:0},user)).statusCode,400);
+  assert.equal((await call({assessment:'pre',action:'live_complete',objectName:start.body.objectName,size:5},user)).statusCode,404);
+  assert.equal((await call({assessment:'post',action:'live_complete',objectName:start.body.objectName,size:5},user)).statusCode,200);
+  const saved=collection('assessment_recordings').docs.find(d=>d.objectName===start.body.objectName);
+  assert.equal(saved.status,'uploaded');assert.equal(saved.size,5);
+});

@@ -48,26 +48,27 @@ input[type=text]{margin-top:11px;width:100%;max-width:340px;font:inherit;font-si
   padding:10px 12px;border:1.5px solid var(--line);border-radius:8px;
   background:var(--bg);color:var(--ink)}
 input[type=text]:focus-visible{outline:3px solid var(--accent);outline-offset:1px;border-color:var(--accent)}
-.qlist{margin-top:14px;display:grid;gap:16px}
-fieldset{margin:0;padding:20px;border:1.5px solid var(--line);border-radius:12px;
-         background:var(--card);min-width:0}
-fieldset.flag{border-color:var(--danger)}
+.qlist{margin-top:30px}
+fieldset{margin:0;padding:0;border:0;min-width:0}
 legend{float:left;width:100%;padding:0;margin:0}
-.opts{clear:both;margin-top:28px;display:grid;gap:8px}
-.qnum{font-size:12px;font-weight:700;letter-spacing:.12em;color:var(--accent)}
-.qtitle{font-family:var(--fdisp);font-size:19px;font-weight:700;margin-top:3px;line-height:1.3}
-.qstem{margin-top:9px;font-size:15.5px;color:var(--body)}
-.opt{display:grid;grid-template-columns:30px 1fr;gap:12px;align-items:start;position:relative;
-     border:1.5px solid var(--line);border-radius:9px;padding:11px 13px;cursor:pointer;min-width:0}
-.opt:hover{border-color:var(--accent)}
+.opts{clear:both;padding-top:20px;display:grid;gap:4px}
+.qnum{font-size:13px;font-weight:700;letter-spacing:.12em;color:var(--accent)}
+.qstem{margin-top:8px;font-size:19px;font-weight:600;line-height:1.45;color:var(--ink)}
+.opt{display:grid;grid-template-columns:26px 1fr;gap:12px;align-items:start;position:relative;
+     border-radius:9px;padding:12px 10px;cursor:pointer;min-width:0}
+.opt:hover{background:var(--card)}
 .opt input{position:absolute;opacity:0;width:0;height:0}
-.key{width:30px;height:26px;border-radius:6px;background:var(--bg);border:1.5px solid var(--line);
+.key{width:26px;height:26px;border-radius:50%;border:1.5px solid var(--mute);
      font-size:13px;font-weight:700;display:flex;align-items:center;justify-content:center;color:var(--body)}
-.opt .txt{font-size:15.5px;min-width:0;overflow-wrap:anywhere}
-.opt.sel{border-color:var(--accent);background:var(--soft)}
+.opt .txt{font-size:16.5px;min-width:0;overflow-wrap:anywhere}
+.opt.sel{background:var(--soft)}
 .opt.sel .key{background:var(--accent);border-color:var(--accent);color:#fff}
 @media (prefers-color-scheme:dark){.opt.sel .key{color:#121311}}
 .opt:focus-within{outline:3px solid var(--accent);outline-offset:2px}
+.progress{width:100%;height:6px;margin-top:22px;accent-color:var(--accent)}
+button.back{font:inherit;font-size:16px;font-weight:700;padding:11px 20px;border-radius:9px;
+  border:1.5px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
+button.back[disabled]{opacity:.35;cursor:default}
 .bar{position:fixed;left:0;right:0;bottom:0;z-index:20;background:var(--card);
      border-top:1.5px solid var(--line);padding-bottom:env(safe-area-inset-bottom,0px)}
 .barin{max-width:760px;margin:0 auto;display:flex;gap:14px;align-items:center;
@@ -97,27 +98,30 @@ footer{margin-top:34px;padding-top:18px;border-top:1px solid var(--line);
 <div class="wrap">
   <h1>Follow-up questions</h1>
   <div class="intro">
-    <p>Please answer ten multiple-choice questions, followed by a questionnaire. Stay in this window, keep recording, and do not consult any materials.</p>
-    <p><b>Your answers are recorded, and you will not be told which ones were correct.</b> There is no time limit. Choose one answer per question.</p>
+    <p>Stay in this window and do not consult any materials. You will not be told which answers were correct.</p>
   </div>
-  <div class="note" id="status">Your answers will be saved when you submit. Nothing is recorded until then.</div>
+  <div class="note warn" id="status" hidden></div>
   <div class="idbox" hidden>
     <label for="pid">Participant ID</label>
     <div class="hint">Your answers will be saved under your signed-in username.</div>
     <input type="text" id="pid" autocomplete="off" spellcheck="false" placeholder="e.g. P-014">
   </div>
+  <progress class="progress" id="progress" max="10" value="1" aria-label="Question progress"></progress>
   <form id="form" class="qlist"></form>
   <div id="done" hidden></div>
 </div>
 <div class="bar" id="bar">
   <div class="barin">
-    <div class="count"><b id="n">0</b> of 10 answered</div>
-    <button class="go" id="go" type="button" disabled>Submit answers</button>
+    <button class="back" id="back" type="button" disabled>Back</button>
+    <div class="count">Question <b id="n">1</b> of 10</div>
+    <button class="go" id="next" type="button" disabled>Next</button>
+    <button class="go" id="go" type="button" disabled hidden>Submit answers</button>
   </div>
 </div>
 
 <script src="config.js"></script>
 <script src="admin.js" defer></script>
+<script src="session-guard.js" defer></script>
 <script src="codex-logs.js" defer></script>
 <script src="task-flow.js" defer></script>
 <script src="questionnaire.js" defer></script>
@@ -164,11 +168,9 @@ DATA.forEach((q, i) => {
   const lg = document.createElement("legend");
   const num = document.createElement("div");
   num.className = "qnum"; num.textContent = "QUESTION " + (i + 1);
-  const ti = document.createElement("div");
-  ti.className = "qtitle"; ti.textContent = q.t;
   const st = document.createElement("div");
   st.className = "qstem"; st.textContent = q.q;
-  lg.append(num, ti, st);
+  lg.append(num, st);
   const opts = document.createElement("div");
   opts.className = "opts";
   q.o.forEach((text, j) => {
@@ -186,7 +188,6 @@ DATA.forEach((q, i) => {
       answers[i] = LETTERS[j];
       opts.querySelectorAll(".opt").forEach(e => e.classList.remove("sel"));
       lab.classList.add("sel");
-      fs.classList.remove("flag");
       saveDraft(); refresh();
     });
     opts.appendChild(lab);
@@ -195,11 +196,24 @@ DATA.forEach((q, i) => {
   form.appendChild(fs);
 });
 
+const backBtn = document.getElementById("back");
+const nextBtn = document.getElementById("next");
+const progressEl = document.getElementById("progress");
+let current = 0;
+/* One question is on screen at a time. */
 function refresh(){
-  const n = answers.filter(Boolean).length;
-  nEl.textContent = n;
-  go.disabled = sending || sent || n < DATA.length || !pid.value.trim();
+  const last = current === DATA.length - 1;
+  DATA.forEach((q, i) => { document.getElementById("q" + (i + 1)).hidden = i !== current; });
+  nEl.textContent = current + 1;
+  progressEl.value = current + 1;
+  backBtn.disabled = sending || current === 0;
+  nextBtn.hidden = last; go.hidden = !last;
+  nextBtn.disabled = !answers[current];
+  go.disabled = sending || sent || answers.some(a => !a) || !pid.value.trim();
 }
+function show(i){ current = i; refresh(); window.scrollTo(0, 0); }
+backBtn.addEventListener("click", () => show(current - 1));
+nextBtn.addEventListener("click", () => show(current + 1));
 function saveDraft(){
   if (!DRAFT) return;
   try { localStorage.setItem(DRAFT, JSON.stringify({pid: pid.value, answers: answers})); }
@@ -215,23 +229,21 @@ function loadDraft(){
     const el = document.getElementById("q" + i + a);
     if (el) { el.checked = true; el.dispatchEvent(new Event("change")); }
   });
+  const missing = answers.findIndex(a => !a);
+  show(missing === -1 ? DATA.length - 1 : missing);
 }
 pid.addEventListener("input", () => { saveDraft(); refresh(); });
 window.addEventListener('assessment-login', e => { DRAFT = 'meridian:' + SLUG + ':' + e.detail.username; loadDraft(); refresh(); });
 refresh();
 if (!CFG.endpoint) {
-  statusEl.className = "note warn";
+  statusEl.hidden = false;
   statusEl.textContent = "This page is not yet connected to the study record. You can still take the quiz — at the end you will get a short answer code to send to the study team.";
 }
 
 go.addEventListener("click", async () => {
   if (sending || sent) return;
   const missing = answers.findIndex(a => !a);
-  if (missing !== -1) {
-    const fs = document.getElementById("q" + (missing + 1));
-    fs.classList.add("flag"); fs.scrollIntoView({block:"center"});
-    return;
-  }
+  if (missing !== -1) { show(missing); return; }
   sending = true; go.disabled = true; go.textContent = "Saving…";
   const participantId = pid.value.trim();
   const payload = {
@@ -245,7 +257,7 @@ go.addEventListener("click", async () => {
   try { saved = await sendResponse(payload); if (!saved) reason = "not configured"; }
   catch (e) { reason = (e && e.message) || "network error"; }
   sending = false; sent = saved;
-  if (!saved) { statusEl.className = 'note warn'; statusEl.textContent = 'Your answers could not be saved. Check your connection and select Submit answers to try again.'; go.textContent = 'Submit answers'; refresh(); return; }
+  if (!saved) { statusEl.hidden = false; statusEl.textContent = 'Your answers could not be saved. Check your connection and select Submit answers to try again.'; go.textContent = 'Submit answers'; refresh(); return; }
   if (saved) { try { localStorage.removeItem(DRAFT); } catch (e) {} }
   window.showAssessmentQuestionnaire({assessment:SLUG});
 });

@@ -17,48 +17,47 @@ window.startAssessmentFlow = async ({panel,assessment,logout,changePassword,onQu
   async function request(action){const r=await fetch('/api/task',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,assessment})});const data=await r.json();if(!r.ok||!data.ok)throw Error(data.error||'Could not save task progress.');return data.task;}
   async function instruction(){
     reset();panel.append(create('h1',null,'Before you begin'));
-    const card=create('section','flow-card'); card.append(create('p',null,'In this assessment, you will work through a task.'));
+    const card=create('section','flow-card');
+    const lead=create('p');lead.append(document.createTextNode('In this assessment, you will work through a task '),create('strong',null,'by collaborating with AI'),document.createTextNode('. Afterwards, you will answer questions about the task. '),create('strong',null,'You cannot use AI for those questions.'));
     const list=create('ol');list.append(create('li',null,'Review the task and download its reference files.'));
-    const ai=create('li');ai.append(document.createTextNode('Use Codex for this task. '),create('strong',null,'Start a new Codex chat'),document.createTextNode(' for it rather than continuing an older one. Codex saves its logs on your computer automatically, and you will '),create('strong',null,'submit them'),document.createTextNode(' together with your answer sheet when you finish.'));list.append(ai);
+    const ai=create('li');ai.append(document.createTextNode('Use Codex for this task. '),create('strong',null,'Start a new Codex chat'),document.createTextNode(' for it rather than continuing an older one. When you finish, you will '),create('strong',null,'submit your Codex log'),document.createTextNode(' with your answer sheet.'));list.append(ai);
+    const rec=create('li');rec.append(create('strong',null,'Record your screen'),document.createTextNode(' from now until you finish the questions. This page does the recording: select the button below, choose your entire screen, and keep this tab open. Close anything private first.'));list.append(rec);
     list.append(create('li',null,'Select “Start task” when you are ready. Your task time will be recorded until you finish.'));
-    card.append(list,button('Continue to task',()=>renderTask(null)));panel.append(card);
+    const next=button('Continue to task',()=>renderTask(null));
+    card.append(lead,list);
+    const recorder=window.screenRecorder;
+    if(recorder&&!recorder.isReady()){next.disabled=true;const ready=create('p','flow-help');ready.setAttribute('role','status');const start=recorder.controls(()=>{recorder.require();start.hidden=true;ready.textContent=recorder.isManual()?'Keep your own screen recorder running.':'Screen recording has started.';next.disabled=false;});card.append(start,ready);}
+    card.append(next);panel.append(card);
   }
   function quizInstructions(){
     reset();panel.append(create('h1',null,'Before the questions'));
     const card=create('section','flow-card');
-    const rules=create('p');rules.append(create('strong',null,'For both parts, stay in this window and answer without referring to any files, notes, websites, AI tools, or other resources.'));
-    const recording=create('p');recording.append(create('strong',null,'Record your screen throughout both parts. You will need to upload the recording after completing the assessment.'));
-    card.append(create('p',null,'You will now answer 10 multiple-choice questions followed by a questionnaire about the task.'),rules,recording);
-    card.append(button('Continue',recordingConfirmation));panel.append(card);
-  }
-  function recordingConfirmation(){
-    reset();panel.append(create('h1',null,'Confirm screen recording'));
-    const card=create('section','flow-card');card.append(create('p',null,'Start your screen recording before continuing. Keep recording until you finish the multiple-choice questions and questionnaire.'));
-    const label=create('label','flow-recording-confirm');const checkbox=create('input');checkbox.type='checkbox';label.append(checkbox,document.createTextNode(' I have started recording my screen.'));
-    const next=button('Start questions',()=>{if(checkbox.checked)onQuiz();});next.disabled=true;checkbox.addEventListener('change',()=>{next.disabled=!checkbox.checked;});card.append(label,next);panel.append(card);
+    const rules=create('p');rules.append(create('strong',null,'Stay in this window. Do not use AI, files, notes, websites, or any other resources.'));
+    const manual=!window.screenRecorder||window.screenRecorder.isManual();
+    card.append(create('p',null,'You will now answer 10 multiple-choice questions and then a few questions about your approach, one at a time.'),rules);
+    card.append(create('p',null,manual?'Keep your screen recording running until you finish. You will upload the video afterwards.':'Your screen is still being recorded. Keep this tab open until you finish.'));
+    card.append(button('Start questions',onQuiz));panel.append(card);
   }
   async function submissionView(){
     reset();panel.append(create('h1',null,'Submit your task'));
     const card=create('section','flow-card');panel.append(card);
-    card.append(create('p',null,'Upload your completed answer sheet as a PDF and your Codex interaction log.'));
-    card.append(create('p','flow-help','The answer sheet must be no larger than 3 MiB. For the Codex log, use the helper below to find and upload your sessions. If you did not use AI, select the option at the bottom.'));
+    card.append(create('p',null,'Upload two things: your Codex log and your completed answer sheet.'));
     const status=create('p','flow-help');status.setAttribute('role','status');const error=create('p','flow-error');error.setAttribute('role','alert');
     const send=async body=>{const r=await fetch('/api/submission-files',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({assessment,...body})});const d=await r.json();if(!r.ok||!d.ok)throw Error(d.error||'Could not save files.');return d;};
-    const form=create('form','submission-form');const outcomeLabel=create('label',null,'Completed answer sheet (PDF)');const outcome=create('input');outcome.type='file';outcome.accept='.pdf,application/pdf';outcomeLabel.append(outcome);
-    const noAiLabel=create('label','submission-no-ai');const noAi=create('input');noAi.type='checkbox';noAiLabel.append(noAi,document.createTextNode(' I did not use any AI tool for this task, so I have no Codex log to upload.'));
+    const form=create('form','submission-form');const outcomeLabel=create('div','file-picker');const outcome=create('input');outcome.type='file';outcome.accept='.pdf,application/pdf';outcome.hidden=true;
+    const pickedName=create('span','file-picker-name','No file selected');const pick=create('button',null,'Choose file');pick.type='button';pick.onclick=()=>outcome.click();outcome.addEventListener('change',()=>{pickedName.textContent=outcome.files?.[0]?.name||'No file selected';});
+    const pickRow=create('div','file-picker-row');pickRow.append(pick,pickedName);outcomeLabel.append(create('span','file-picker-title','2. Completed answer sheet (PDF, up to 3 MiB)'),pickRow,outcome);
     const next=button('Save files and continue',()=>form.requestSubmit());next.disabled=true;
     form.append(outcomeLabel,status,error,next);card.append(form);
+    const show=s=>{status.textContent=`Codex log: ${s.interactionLog?'uploaded':'not uploaded yet'} · Answer sheet: ${s.outcome||'not uploaded yet'}`;next.disabled=false;return s;};
     let saved;
-    const show=s=>{saved=s;status.textContent=`Answer sheet: ${s.outcome||'not uploaded'} · Interaction log: ${s.noAi?'AI not used':s.interactionLog||'not uploaded'}`;next.disabled=false;};
-    const picker=window.createCodexLogPicker?.({create,button,startedAt:current?.startedAt,api:send,onUploaded:async()=>{noAi.checked=false;show(await send({action:'status'}));}});
-    if(picker){picker.append(noAiLabel);card.insertBefore(picker,form);}else form.insertBefore(noAiLabel,status);
-    noAi.addEventListener('change',()=>picker?.setSkipped?.(noAi.checked));
-    try{const s0=await send({action:'status'});show(s0);noAi.checked=!!s0.noAi;picker?.setSkipped?.(noAi.checked);}catch(e){message(error,e.message);card.append(button('Try again',submissionView));return;}
+    const picker=window.createCodexLogPicker?.({create,button,assessment,startedAt:current?.startedAt,endedAt:current?.endedAt,api:send,onUploaded:async()=>{saved=show(await send({action:'status'}));}});
+    if(picker)card.insertBefore(picker,form);
+    try{saved=show(await send({action:'status'}));}catch(e){message(error,e.message);card.append(button('Try again',submissionView));return;}
     const upload=async(kind,file)=>{if(file.size<1||file.size>3*1024*1024)throw Error('Each file must be between 1 byte and 3 MiB.');const bytes=new Uint8Array(await file.arrayBuffer());let binary='';for(let i=0;i<bytes.length;i+=8192)binary+=String.fromCharCode(...bytes.subarray(i,i+8192));return send({action:'upload',kind,filename:file.name,data:btoa(binary)});};
     form.addEventListener('submit',async e=>{e.preventDefault();next.disabled=true;error.textContent='';try{
-      if(outcome.files?.[0])show(await upload('outcome',outcome.files[0]));
-      if(noAi.checked)show(await send({action:'no_ai'}));
-      if(!saved.complete)throw Error('Upload your answer sheet and interaction log, or confirm that you did not use AI.');
+      if(outcome.files?.[0])saved=show(await upload('outcome',outcome.files[0]));
+      if(!saved.complete)throw Error('Upload your Codex log and your answer sheet first.');
       quizInstructions();
     }catch(err){message(error,err.message);next.disabled=false;}});
   }
@@ -87,5 +86,8 @@ window.startAssessmentFlow = async ({panel,assessment,logout,changePassword,onQu
     else {const timer=create('p','flow-timer');const update=()=>{const sec=Math.max(0,Math.floor((Date.now()-new Date(state.startedAt).getTime())/1000));timer.textContent=`Time elapsed: ${String(Math.floor(sec/3600)).padStart(2,'0')}:${String(Math.floor(sec/60)%60).padStart(2,'0')}:${String(sec%60).padStart(2,'0')}`;};update();interval=setInterval(update,1000);card.prepend(timer);actions.append(button('Finish task and continue',async e=>{if(!window.confirm('Finish the task and stop the timer? You will submit your files next.'))return;const b=e.currentTarget;b.disabled=true;try{current=await request('finish');clearInterval(interval);await submissionView();}catch(err){message(error,err.message);b.disabled=false;}}));}
     card.append(actions,error);panel.append(card);
   }
-  try{panel.textContent='Loading…';current=await request('status');if(current?.endedAt){await submissionView();}else if(current?.startedAt){renderTask(current);}else{await instruction();}}catch(err){reset();panel.append(create('h1',null,'Unable to load your task'),create('p','flow-error',err.message),button('Try again',()=>location.reload()));}
+  try{panel.textContent='Loading…';current=await request('status');
+    if(current?.endedAt){const q=await fetch('/api/questionnaire',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({assessment,action:'status'})}).then(r=>r.json()).catch(()=>({}));if(q.questionnaireCompleted){await onQuiz();return;}}
+    if(current?.startedAt)window.screenRecorder?.require();
+    if(current?.endedAt){await submissionView();}else if(current?.startedAt){renderTask(current);}else{await instruction();}}catch(err){reset();panel.append(create('h1',null,'Unable to load your task'),create('p','flow-error',err.message),button('Try again',()=>location.reload()));}
 };

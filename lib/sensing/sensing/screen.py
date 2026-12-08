@@ -322,6 +322,17 @@ class Screen(Observer):
                 return idx
         return None
 
+    @staticmethod
+    def _active_monitors(start: int) -> list[dict]:
+        """Enumerate displays afresh.
+
+        mss caches its monitor list per instance, and macOS reports no active
+        displays while the display sleeps, so a list read at that moment would
+        stay empty for the life of the worker.
+        """
+        with mss.mss() as probe:
+            return probe.monitors[start:]
+
     async def _run_in_thread(self, func, *args, **kwargs):
         """Run a function in the custom thread pool."""
         loop = asyncio.get_running_loop()
@@ -696,6 +707,10 @@ class Screen(Observer):
                 print(
                     # f"[FLUSH] [{ev['eid']}] processing event: {ev['type']} at {ev['position']} on monitor {ev['mon']}"
                 )
+                if ev["mon"] > len(mons):
+                    # Displays changed since the event was queued.
+                    self._pending_event = None
+                    return
                 mon = mons[ev["mon"] - 1]
                 try:
                     aft = await self._run_in_thread(sct.grab, mon)
@@ -928,7 +943,24 @@ class Screen(Observer):
                     continue
                 if was_sensing_paused:
                     log.info("Screen observer resumed after user activity")
+
+                # Re-read displays when none were found (e.g. the worker
+                # started while the display slept) or after waking, since
+                # monitors may have been connected or removed meanwhile.
+                # Update in place: the handlers and self._mons share this list.
+                if not mons or was_sensing_paused:
+                    fresh = await self._run_in_thread(
+                        self._active_monitors, self._MON_START
+                    )
+                    if fresh != mons:
+                        log.info(f"Displays changed: {len(mons)} -> {len(fresh)}")
+                        async with self._frame_lock:
+                            mons[:] = fresh
+                            self._frames.clear()
                 was_sensing_paused = False
+                if not mons:
+                    await asyncio.sleep(1.0)
+                    continue
 
                 # refresh 'before' buffers
                 for idx, m in enumerate(mons, 1):

@@ -64,3 +64,7 @@ section of `assessment-questions.json` in sync with `DATA` in `index.html`.
 The legacy `apps-script` directory is retained for historical reference; current
 submissions go through `/api/submit`, not Google Sheets. Earlier spreadsheet
 responses are not automatically migrated to MongoDB.
+
+## Try as participant (admin preview)
+
+Admin → "Try as participant" → "Start preview" runs the real participant pages (instructions, task, questions, questionnaire, uploads, completion screen) without saving anything. `preview.js` answers the participant API inside the browser and keeps progress in `sessionStorage`; "Start over" resets it and "Back to admin" leaves. Reference files still download from the real materials, screen sharing can be tried but nothing is recorded, and uploaded files are discarded.

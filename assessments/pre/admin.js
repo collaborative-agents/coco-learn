@@ -9,9 +9,10 @@ window.renderAssessmentAdmin = async (panel, logout) => {
   const progressButton = el('button','admin-tab','Participant progress'); progressButton.type = 'button';
   const questionsButton = el('button','admin-tab','Assessment questions'); questionsButton.type = 'button';
   const usersButton = el('button','admin-tab','Create participant'); usersButton.type = 'button';
-  nav.append(progressButton,questionsButton,usersButton); panel.append(nav);
+  const previewButton = el('button','admin-tab','Try as participant'); previewButton.type = 'button';
+  nav.append(progressButton,questionsButton,usersButton,previewButton); panel.append(nav);
   const content = el('section','admin-content'); content.setAttribute('aria-live','polite'); panel.append(content);
-  const select = active => { for(const b of [progressButton,questionsButton,usersButton]) b.setAttribute('aria-current',b===active?'page':'false'); };
+  const select = active => { for(const b of [progressButton,questionsButton,usersButton,previewButton]) b.setAttribute('aria-current',b===active?'page':'false'); };
   let activeView = 0;
   async function progress() {
     const view = ++activeView;
@@ -53,6 +54,12 @@ window.renderAssessmentAdmin = async (panel, logout) => {
     const button=el('button','account-primary','Create participant');button.type='submit';const feedback=el('p','flow-error');feedback.setAttribute('role','status');form.append(label,button,feedback);card.append(form);content.append(card);
     form.addEventListener('submit',async e=>{e.preventDefault();button.disabled=true;feedback.textContent='';try{const r=await fetch('/api/admin-users',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:input.value})});const data=await r.json();if(!r.ok||!data.ok)throw Error(data.error||'Could not create participant.');feedback.textContent=`Account created for ${data.username}. Initial password: upskilling.`;form.reset();}catch(err){feedback.textContent=err.message||'Could not create participant.';}finally{button.disabled=false;}});
   }
+  function preview(){
+    ++activeView;select(previewButton);content.textContent='';
+    content.append(el('h2','admin-section-title','Try as participant'),el('p','admin-help','Go through the live participant experience yourself: instructions, task, questions, questionnaire and uploads. Nothing is saved, no account is needed, and you can start over at any time with “Start over” at the top of the page.'));
+    const card=el('section','flow-card');const go=el('button','account-primary','Start preview');go.type='button';go.addEventListener('click',()=>window.assessmentPreview.start());
+    card.append(el('p','flow-help','Screen sharing can be tried but nothing is recorded. Reference files download from the real materials. Uploaded files and answers are discarded.'),go);content.append(card);
+  }
   async function questions(){
     const view = ++activeView;
     select(questionsButton); content.textContent='Loading assessment questions…';
@@ -69,5 +76,5 @@ window.renderAssessmentAdmin = async (panel, logout) => {
       content.append(choices,list); showPart('pre');
     }catch(err){if(view===activeView)content.textContent=err.message || 'Could not load questions.';}
   }
-  progressButton.addEventListener('click',progress); questionsButton.addEventListener('click',questions); usersButton.addEventListener('click',users); await progress();
+  progressButton.addEventListener('click',progress); questionsButton.addEventListener('click',questions); usersButton.addEventListener('click',users); previewButton.addEventListener('click',preview); await progress();
 };

@@ -25,7 +25,12 @@ export default async function handler(req, res) {
     const admin = isAdmin(req);
     if (kind === 'evaluation' && !admin) return res.status(403).json({ok:false,error:'Admin access required.'});
     const db = await database();
-    if (!admin && !await participantForSession(db,getSession(req))) return res.status(401).json({ok:false,error:'Please sign in first.'});
+    if (!admin) {
+      const user = await participantForSession(db,getSession(req));
+      if (!user) return res.status(401).json({ok:false,error:'Please sign in first.'});
+      const started = await db.collection('assessment_tasks').findOne({username:user.username,assessment});
+      if (!started?.startedAt) return res.status(403).json({ok:false,error:'Start the task to download the reference files.'});
+    }
     const item = await db.collection('assessment_materials').findOne({assessment,kind},{sort:{uploadedAt:-1}});
     if (!item) return res.status(404).json({ok:false,error:'These materials are not available yet.'});
     const bytes = Buffer.isBuffer(item.data) ? item.data : Buffer.from(item.data.buffer);

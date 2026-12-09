@@ -78,6 +78,8 @@ test('reference downloads require a participant and evaluation materials require
   assert.equal((await get('evaluation',initial)).statusCode,403);
   const changed=await call(auth,{action:'change_password',currentPassword:'upskilling',newPassword:'secure new password'},initial);
   const active=cookie(changed);
+  assert.equal((await get('reference',active)).statusCode,403,'files wait for the timer');
+  assert.equal((await call(task,{assessment:'pre',action:'start'},active)).statusCode,200);
   assert.deepEqual((await get('reference',active)).body,zip);
   assert.equal((await get('evaluation',active)).statusCode,403);
   assert.deepEqual((await get('evaluation',admin)).body,zip);

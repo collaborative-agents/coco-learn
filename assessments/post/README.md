@@ -13,10 +13,10 @@ Standalone task and questionnaire website. The companion `pre-assessment` and
 - Question answers and task progress are stored in MongoDB. Administrators can
   view participant status and question text from either site's dashboard.
 
-Reference ZIPs are provisioned in MongoDB for authenticated participants.
+Reference ZIPs are provisioned in MongoDB. A participant can download them only after starting the task, so the timer cannot be bypassed.
 Evaluation ZIPs are stored separately and accessible only to administrators;
-they are not yet used for grading. From before the task until the questionnaire is
-submitted, the site records the participant's entire screen in the browser
+they are not yet used for grading. The task itself is not recorded (the Codex log covers it). From the start of the
+questions until the questionnaire is submitted, the site records the participant's entire screen in the browser
 (`session-guard.js`) and sends it to Cloud Storage in pieces while recording. A
 participant whose browser cannot record may use their own recorder instead.
 Switching to another tab or app during the questions shows a reminder.

@@ -18,25 +18,24 @@ window.startAssessmentFlow = async ({panel,assessment,logout,changePassword,onQu
   async function instruction(){
     reset();panel.append(create('h1',null,'Before you begin'));
     const card=create('section','flow-card');
-    const lead=create('p');lead.append(document.createTextNode('In this assessment, you will work through a task '),create('strong',null,'by collaborating with AI'),document.createTextNode('. Afterwards, you will answer questions about the task. '),create('strong',null,'You cannot use AI for those questions.'));
-    const list=create('ol');list.append(create('li',null,'Review the task and download its reference files.'));
+    const lead=create('p');lead.append(document.createTextNode('In this assessment, you will work through a task '),create('strong',null,'by collaborating with AI'),document.createTextNode('. Afterwards, you will answer questions about the task. '),create('strong',null,'You cannot use AI for those questions.'),document.createTextNode(' Your screen will be recorded while you answer them.'));
+    const list=create('ol');
     const ai=create('li');ai.append(document.createTextNode('Use Codex for this task. '),create('strong',null,'Start a new Codex chat'),document.createTextNode(' for it rather than continuing an older one. When you finish, you will '),create('strong',null,'submit your Codex log'),document.createTextNode(' with your answer sheet.'));list.append(ai);
-    const rec=create('li');rec.append(create('strong',null,'Record your screen'),document.createTextNode(' from now until you finish the questions. This page does the recording: select the button below, choose your entire screen, and keep this tab open. Close anything private first.'));list.append(rec);
-    list.append(create('li',null,'Select “Start task” when you are ready. Your task time will be recorded until you finish.'));
-    const next=button('Continue to task',()=>renderTask(null));
-    card.append(lead,list);
-    const recorder=window.screenRecorder;
-    if(recorder&&!recorder.isReady()){next.disabled=true;const ready=create('p','flow-help');ready.setAttribute('role','status');const start=recorder.controls(()=>{recorder.require();start.hidden=true;ready.textContent=recorder.isManual()?'Keep your own screen recorder running.':'Screen recording has started.';next.disabled=false;});card.append(start,ready);}
-    card.append(next);panel.append(card);
+    list.append(create('li',null,'Select “Start task” when you are ready. Your task time starts then, and the task and its reference files appear.'));
+    const error=create('p','flow-error');
+    const start=button('Start task',async e=>{const b=e.currentTarget;b.disabled=true;error.textContent='';try{current=await request('start');await renderTask(current);}catch(err){message(error,err.message);b.disabled=false;}});
+    card.append(lead,list,error,start);panel.append(card);
   }
   function quizInstructions(){
     reset();panel.append(create('h1',null,'Before the questions'));
     const card=create('section','flow-card');
     const rules=create('p');rules.append(create('strong',null,'Stay in this window. Do not use AI, files, notes, websites, or any other resources.'));
-    const manual=!window.screenRecorder||window.screenRecorder.isManual();
     card.append(create('p',null,'You will now answer 10 multiple-choice questions and then a few questions about your approach, one at a time.'),rules);
-    card.append(create('p',null,manual?'Keep your screen recording running until you finish. You will upload the video afterwards.':'Your screen is still being recorded. Keep this tab open until you finish.'));
-    card.append(button('Start questions',onQuiz));panel.append(card);
+    const rec=create('p');rec.append(create('strong',null,'Your screen is recorded while you answer.'),document.createTextNode(' Select the button below, choose your entire screen, and keep this tab open until you finish. Close anything private first.'));card.append(rec);
+    const next=button('Start questions',onQuiz);
+    const recorder=window.screenRecorder;
+    if(recorder&&!recorder.isReady()){next.disabled=true;const ready=create('p','flow-help');ready.setAttribute('role','status');const start=recorder.controls(()=>{recorder.require();start.hidden=true;ready.textContent=recorder.isManual()?'Keep your own screen recorder running.':'Screen recording has started.';next.disabled=false;});card.append(start,ready);}
+    card.append(next);panel.append(card);
   }
   async function submissionView(){
     reset();panel.append(create('h1',null,'Submit your task'));
@@ -82,12 +81,10 @@ window.startAssessmentFlow = async ({panel,assessment,logout,changePassword,onQu
     if(toolkit)card.append(download,downloadError);
     card.append(create('p','flow-help','The site records task time automatically. You will submit your answer sheet and interaction log after you finish the task.'));
     const error=create('p','flow-error');const actions=create('div','account-actions');
-    if(!state){actions.append(button('Start task',async e=>{const b=e.currentTarget;b.disabled=true;try{current=await request('start');renderTask(current);}catch(err){message(error,err.message);b.disabled=false;}}));}
-    else {const timer=create('p','flow-timer');const update=()=>{const sec=Math.max(0,Math.floor((Date.now()-new Date(state.startedAt).getTime())/1000));timer.textContent=`Time elapsed: ${String(Math.floor(sec/3600)).padStart(2,'0')}:${String(Math.floor(sec/60)%60).padStart(2,'0')}:${String(sec%60).padStart(2,'0')}`;};update();interval=setInterval(update,1000);card.prepend(timer);actions.append(button('Finish task and continue',async e=>{if(!window.confirm('Finish the task and stop the timer? You will submit your files next.'))return;const b=e.currentTarget;b.disabled=true;try{current=await request('finish');clearInterval(interval);await submissionView();}catch(err){message(error,err.message);b.disabled=false;}}));}
+    {const timer=create('p','flow-timer');const update=()=>{const sec=Math.max(0,Math.floor((Date.now()-new Date(state.startedAt).getTime())/1000));timer.textContent=`Time elapsed: ${String(Math.floor(sec/3600)).padStart(2,'0')}:${String(Math.floor(sec/60)%60).padStart(2,'0')}:${String(sec%60).padStart(2,'0')}`;};update();interval=setInterval(update,1000);card.prepend(timer);actions.append(button('Finish task and continue',async e=>{if(!window.confirm('Finish the task and stop the timer? You will submit your files next.'))return;const b=e.currentTarget;b.disabled=true;try{current=await request('finish');clearInterval(interval);await submissionView();}catch(err){message(error,err.message);b.disabled=false;}}));}
     card.append(actions,error);panel.append(card);
   }
   try{panel.textContent='Loading…';current=await request('status');
     if(current?.endedAt){const q=await fetch('/api/questionnaire',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({assessment,action:'status'})}).then(r=>r.json()).catch(()=>({}));if(q.questionnaireCompleted){await onQuiz();return;}}
-    if(current?.startedAt)window.screenRecorder?.require();
     if(current?.endedAt){await submissionView();}else if(current?.startedAt){renderTask(current);}else{await instruction();}}catch(err){reset();panel.append(create('h1',null,'Unable to load your task'),create('p','flow-error',err.message),button('Try again',()=>location.reload()));}
 };

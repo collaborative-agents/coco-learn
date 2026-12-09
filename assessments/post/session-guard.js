@@ -71,7 +71,7 @@
     starting = true;
     let stream;
     try {
-      try { stream = await navigator.mediaDevices.getDisplayMedia({ video: { displaySurface: 'monitor', frameRate: { ideal: 8, max: 10 }, width: { max: 1920 } }, audio: false, monitorTypeSurfaces: 'include' }); }
+      try { stream = await navigator.mediaDevices.getDisplayMedia({ video: { displaySurface: 'monitor', frameRate: { ideal: 8, max: 10 }, width: { max: 1920 } }, audio: false, monitorTypeSurfaces: 'include', selfBrowserSurface: 'exclude', surfaceSwitching: 'exclude' }); }
       catch { throw Error('Screen sharing was not allowed. Select the button again and share your entire screen. On a Mac, you may first need to allow your browser under System Settings → Privacy & Security → Screen & System Audio Recording.'); }
       const track = stream.getVideoTracks()[0];
       const surface = track.getSettings?.().displaySurface;

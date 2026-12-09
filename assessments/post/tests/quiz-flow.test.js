@@ -46,6 +46,8 @@ test('task screen includes the full handout and a reference download button', as
   await window.startAssessmentFlow({panel,assessment:'pre',logout:new Element('button'),changePassword:new Element('button'),onQuiz:()=>{}});
   const flatten=n=>[n,...(n.children||[]).flatMap(flatten)];
   assert.ok(flatten(panel).some(n=>n.tag==='strong'&&n.textContent==='Start a new Codex chat'));
+  assert.ok(flatten(panel).some(n=>n.tag==='summary'&&/Set it up now/.test(n.textContent)));
+  assert.ok(flatten(panel).some(n=>n.tag==='strong'&&n.textContent==='Sign in another way'));
   assert.ok(flatten(panel).some(n=>n.tag==='strong'&&n.textContent==='submit your Codex log'));
   for(const text of ['by collaborating with AI','You cannot use AI for those questions.'])assert.ok(flatten(panel).some(n=>n.tag==='strong'&&n.textContent===text),text);
   assert.ok(!flatten(panel).some(n=>n.textContent.includes('Record your screen')),'the task itself is not recorded');

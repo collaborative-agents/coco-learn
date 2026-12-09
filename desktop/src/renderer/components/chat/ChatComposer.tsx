@@ -1,5 +1,6 @@
 /* eslint-disable react/require-default-props -- React 19 uses default function parameters. */
 import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import type React from 'react';
 import { S } from './styles';
 import SkillPicker from './SkillPicker';
@@ -52,6 +53,8 @@ interface Props {
   handleSend: () => void;
   voiceStatusText: string;
   voiceError: string;
+  /** Element that accepts dropped files, such as the whole chat panel. Defaults to the composer box. */
+  dropZone?: HTMLElement | null;
 }
 
 export default function ChatComposer({
@@ -89,6 +92,7 @@ export default function ChatComposer({
   handleSend,
   voiceStatusText,
   voiceError,
+  dropZone,
 }: Props) {
   const [shortcut, setShortcut] = useState<CaptureShortcutState | null>(null);
   useEffect(() => {
@@ -140,6 +144,124 @@ export default function ChatComposer({
       setAttachmentError('Could not select files. Please try again.');
     }
   };
+  const attachDroppedFiles = (fileList: FileList) => {
+    try {
+      const files = Array.from(fileList);
+      // Read dropped images now, like a pasted image. A screenshot dragged
+      // from the macOS thumbnail lives in a temp folder that is deleted right
+      // after the drop, so a path to it would break before the message is sent.
+      const isImage = (file: File) => file.type.startsWith('image/');
+      files.filter(isImage).forEach((file) => {
+        const reader = new FileReader();
+        reader.onload = () =>
+          setPendingImages((prev) => [...prev, String(reader.result)]);
+        reader.onerror = () =>
+          setAttachmentError(
+            'Could not read a dropped image. Try pasting it instead.',
+          );
+        reader.readAsDataURL(file);
+      });
+      const paths = files
+        .filter((file) => !isImage(file))
+        .map((file) => window.electron?.webUtils.getPathForFile(file) || '');
+      attachPaths(paths);
+      if (paths.some((path) => !path)) {
+        setAttachmentError(
+          'Some files have no local path. Save them to your computer first.',
+        );
+      }
+    } catch {
+      setAttachmentError(
+        'Could not attach files. Try the Attach files button.',
+      );
+    }
+  };
+  // Show a drop overlay while files are dragged over the drop zone.
+  const [draggingFiles, setDraggingFiles] = useState(false);
+  const [surfaceEl, setSurfaceEl] = useState<HTMLDivElement | null>(null);
+  const zone = dropZone ?? surfaceEl;
+  // Native listeners are attached once per zone, so read the latest state here.
+  const dropRef = useRef({ attachmentDisabled, attachDroppedFiles });
+  dropRef.current = { attachmentDisabled, attachDroppedFiles };
+  useEffect(() => {
+    if (!zone) return undefined;
+    // dragenter and dragleave also fire for every child, so count the depth.
+    let depth = 0;
+    const hasFiles = (event: DragEvent) =>
+      Boolean(event.dataTransfer?.types.includes('Files'));
+    const end = () => {
+      depth = 0;
+      setDraggingFiles(false);
+    };
+    const onEnter = (event: DragEvent) => {
+      if (!hasFiles(event)) return;
+      event.preventDefault();
+      depth += 1;
+      setDraggingFiles(true);
+    };
+    const onOver = (event: DragEvent) => {
+      if (!hasFiles(event) || !event.dataTransfer) return;
+      event.preventDefault();
+      event.dataTransfer.dropEffect = dropRef.current.attachmentDisabled
+        ? 'none'
+        : 'copy';
+    };
+    const onLeave = (event: DragEvent) => {
+      if (!hasFiles(event)) return;
+      depth = Math.max(0, depth - 1);
+      if (depth === 0) setDraggingFiles(false);
+    };
+    const onDrop = (event: DragEvent) => {
+      if (!hasFiles(event) || !event.dataTransfer) return;
+      event.preventDefault();
+      end();
+      if (!dropRef.current.attachmentDisabled)
+        dropRef.current.attachDroppedFiles(event.dataTransfer.files);
+    };
+    zone.addEventListener('dragenter', onEnter);
+    zone.addEventListener('dragover', onOver);
+    zone.addEventListener('dragleave', onLeave);
+    zone.addEventListener('drop', onDrop);
+    // A drag cancelled with Esc or dropped elsewhere may skip our dragleave.
+    window.addEventListener('dragend', end);
+    window.addEventListener('drop', end);
+    return () => {
+      zone.removeEventListener('dragenter', onEnter);
+      zone.removeEventListener('dragover', onOver);
+      zone.removeEventListener('dragleave', onLeave);
+      zone.removeEventListener('drop', onDrop);
+      window.removeEventListener('dragend', end);
+      window.removeEventListener('drop', end);
+      end();
+    };
+  }, [zone]);
+  const dropOverlay = (
+    <div
+      className="chat-drop-overlay"
+      data-disabled={attachmentDisabled ? 'true' : undefined}
+      aria-hidden="true"
+    >
+      <svg
+        width="32"
+        height="32"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      >
+        <path d="M12 16V4" />
+        <path d="m7 9 5-5 5 5" />
+        <path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3" />
+      </svg>
+      <span className="chat-drop-overlay-title">
+        {attachmentDisabled
+          ? 'Wait for Coco to finish before adding files'
+          : 'Drop files to add them to your message'}
+      </span>
+    </div>
+  );
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   useEffect(() => {
     if (composerFocusRequest > 0) textareaRef.current?.focus();
@@ -154,7 +276,12 @@ export default function ChatComposer({
         running={agentRunning}
         onStop={stopAgent}
       />
-      <div className="chat-composer-surface" style={S.composerSurface}>
+      <div
+        ref={setSurfaceEl}
+        className="chat-composer-surface"
+        style={S.composerSurface}
+      >
+        {draggingFiles && zone && createPortal(dropOverlay, zone)}
         {pendingContextLabel && (
           <div style={S.pendingContext}>
             <span style={S.pendingContextText}>
@@ -247,34 +374,6 @@ export default function ChatComposer({
           disabled={voiceState !== 'idle'}
           onChange={(e) => setInput(e.target.value)}
           onPaste={onPaste}
-          onDragOver={(event) => {
-            if (event.dataTransfer.types.includes('Files')) {
-              event.preventDefault();
-              event.dataTransfer.dropEffect = attachmentDisabled
-                ? 'none'
-                : 'copy';
-            }
-          }}
-          onDrop={(event) => {
-            if (!event.dataTransfer.types.includes('Files')) return;
-            event.preventDefault();
-            if (attachmentDisabled) return;
-            try {
-              const paths = Array.from(event.dataTransfer.files).map(
-                (file) => window.electron?.webUtils.getPathForFile(file) || '',
-              );
-              attachPaths(paths);
-              if (paths.some((path) => !path)) {
-                setAttachmentError(
-                  'Some files have no local path. Save them to your computer first.',
-                );
-              }
-            } catch {
-              setAttachmentError(
-                'Could not attach files. Try the Attach files button.',
-              );
-            }
-          }}
           onKeyDown={onKeyDown}
         />
         <ChatComposerActions

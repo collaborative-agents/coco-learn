@@ -1483,6 +1483,9 @@ function SessionChatContent() {
     };
   }, []);
 
+  // The whole chat panel accepts dropped files; ChatComposer handles them.
+  const [chatPanelEl, setChatPanelEl] = useState<HTMLDivElement | null>(null);
+
   const onPaste = (e: React.ClipboardEvent<HTMLTextAreaElement>) => {
     const items = e.clipboardData?.items;
     if (!items) return;
@@ -2054,7 +2057,7 @@ function SessionChatContent() {
 
         <SidePanelContext.Provider value={openSidePanel}>
         <div className="chat-split">
-        <div id="chat-session-panel" role="tabpanel" aria-label="Current chat session" aria-busy={switchingConversation} style={S.contentViewport}>
+        <div id="chat-session-panel" ref={setChatPanelEl} className="chat-drop-zone" role="tabpanel" aria-label="Current chat session" aria-busy={switchingConversation} style={S.contentViewport}>
           <div
             data-testid="chat-scalable-content"
             style={{
@@ -2291,6 +2294,7 @@ function SessionChatContent() {
                       </ChatTranscript>
                     )}
                     <ChatComposer
+                      dropZone={chatPanelEl}
                       modelPicker={
                         <TutorModelPicker
                           modelId={currentTutorModelId}

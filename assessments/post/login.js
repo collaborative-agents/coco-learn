@@ -58,5 +58,5 @@
     } catch { error.textContent = 'Connection failed. Please try again.'; }
   }
   panel.querySelector('form').addEventListener('submit',e=>{e.preventDefault();submit('signin');});
-  fetch('/api/auth').then(r=>r.json()).then(data=>show(data.session)).catch(()=>{error.textContent='Connection failed. Please try again.';});
+  fetch('/api/auth').then(r=>r.json()).then(data=>{if(data.session?.role==='admin'&&window.assessmentPreview?.active()){window.assessmentPreview.install();return show({username:'preview',role:'participant',mustChangePassword:false});}if(window.assessmentPreview?.active())window.assessmentPreview.exit(false);return show(data.session);}).catch(()=>{error.textContent='Connection failed. Please try again.';});
 })();

@@ -24,7 +24,8 @@ window.showRecordingUpload = async ({assessment}) => {
     const card=make('section',null,'flow-card');card.append(make('h2','Your saved screen recording'));
     const list=make('ul');for(const r of status.recordings)list.append(make('li',`${r.filename} (${fmt(r.size)})`));card.append(list);
     const again=make('button','Upload another video file','account-secondary');again.type='button';again.addEventListener('click',()=>form());
-    const actions=make('div',null,'account-actions');actions.append(again);card.append(actions);wrap.append(card);return;
+    const out=make('button','Log out','account-logout');out.type='button';out.addEventListener('click',async()=>{out.disabled=true;try{const r=await fetch('/api/auth',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'logout'})});if(!r.ok)throw Error('Sign-out failed');location.reload();}catch{out.disabled=false;alert('Could not log out. Please try again.');}});
+    const actions=make('div',null,'account-actions');actions.append(again,out);card.append(actions);wrap.append(card);return;
   }
   form();
   function form(){

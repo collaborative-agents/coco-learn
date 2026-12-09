@@ -20,7 +20,13 @@ window.startAssessmentFlow = async ({panel,assessment,logout,changePassword,onQu
     const card=create('section','flow-card');
     const lead=create('p');lead.append(document.createTextNode('In this assessment, you will work through a task '),create('strong',null,'by collaborating with AI'),document.createTextNode('. Afterwards, you will answer questions about the task. '),create('strong',null,'You cannot use AI for those questions.'),document.createTextNode(' Your screen will be recorded while you answer them.'));
     const list=create('ol');
-    const ai=create('li');ai.append(document.createTextNode('Use Codex for this task. '),create('strong',null,'Start a new Codex chat'),document.createTextNode(' for it rather than continuing an older one. When you finish, you will '),create('strong',null,'submit your Codex log'),document.createTextNode(' with your answer sheet.'));list.append(ai);
+    const ai=create('li');ai.append(document.createTextNode('Use Codex for this task. '),create('strong',null,'Start a new Codex chat'),document.createTextNode(' for it rather than continuing an older one. When you finish, you will '),create('strong',null,'submit your Codex log'),document.createTextNode(' with your answer sheet.'));const setup=create('details','flow-setup');setup.append(create('summary',null,'First time using Codex? Set it up now (not timed)'));
+    const steps=create('ol');
+    const dl=create('li');dl.append(document.createTextNode('Download and install the Codex app (Mac or Windows) from '));const link=create('a',null,'developers.openai.com/codex/app');link.href='https://developers.openai.com/codex/app';link.target='_blank';link.rel='noopener noreferrer';dl.append(link,document.createTextNode('.'));
+    const login=create('li');login.append(document.createTextNode('Open the app. On the sign-in screen, choose '),create('strong',null,'Sign in another way'),document.createTextNode(', paste the API key the study team sent you, and select '),create('strong',null,'Continue'),document.createTextNode('.'));
+    steps.append(dl,login,create('li',null,'Create a new empty folder for this task (for example “codex-task” on your Desktop) and open it as the project in the app.'),create('li',null,'Start a new chat there. You can now use Codex for the task.'));
+    setup.append(steps,create('p','flow-help','Use this key only for this study and do not share it.'));ai.append(setup);
+    list.append(ai);
     list.append(create('li',null,'Select “Start task” when you are ready. Your task time starts then, and the task and its reference files appear.'));
     const error=create('p','flow-error');
     const start=button('Start task',async e=>{const b=e.currentTarget;b.disabled=true;error.textContent='';try{current=await request('start');await renderTask(current);}catch(err){message(error,err.message);b.disabled=false;}});

@@ -68,3 +68,7 @@ responses are not automatically migrated to MongoDB.
 ## Try as participant (admin preview)
 
 Admin → "Try as participant" → "Start preview" runs the real participant pages (instructions, task, questions, questionnaire, uploads, completion screen) without saving anything. `preview.js` answers the participant API inside the browser and keeps progress in `sessionStorage`; "Start over" resets it and "Back to admin" leaves. Reference files still download from the real materials, screen sharing can be tried but nothing is recorded, and uploaded files are discarded.
+
+## AI Self-Efficacy Scale
+
+Before the task starts, participants answer the four statements from the Coco app (1–5, same wording) on both Pre and Post. Answers are stored once in `assessment_self_efficacy` and shown under each participant in the admin progress view.

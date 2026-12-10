@@ -15,6 +15,24 @@ window.startAssessmentFlow = async ({panel,assessment,logout,changePassword,onQu
   };
   const message=(target,error)=>{target.textContent=error;target.className='flow-error';};
   async function request(action){const r=await fetch('/api/task',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,assessment})});const data=await r.json();if(!r.ok||!data.ok)throw Error(data.error||'Could not save task progress.');return data.task;}
+  /* AI Self-Efficacy Scale, asked once before the task. Wording and scale match the Coco app. */
+  const EFFICACY=['I am confident I can use AI tools to help me complete work tasks.','I believe I can figure out how to use AI tools even when I run into problems.','I feel capable of using AI tools to produce high-quality results for my work.','I am certain I could learn what I need to know to use AI tools effectively in my job.'];
+  const SCALE=['Strongly disagree','Disagree','Neither agree nor disagree','Agree','Strongly agree'];
+  async function efficacy(body){const r=await fetch('/api/questionnaire',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({assessment,...body})});const data=await r.json();if(!r.ok||!data.ok)throw Error(data.error||'Could not save your answers.');return data;}
+  function efficacyView(){
+    reset();panel.append(create('h1',null,'Before you start'));
+    const card=create('section','flow-card');
+    card.append(create('p',null,'Select the response that best represents how you feel right now. There are no right or wrong answers.'));
+    const answers={};const error=create('p','flow-error');error.setAttribute('role','alert');
+    const next=button('Continue',async()=>{next.disabled=true;error.textContent='';try{await efficacy({action:'efficacy_submit',responses:answers});await instruction();}catch(err){message(error,err.message);next.disabled=false;}});
+    next.disabled=true;
+    EFFICACY.forEach((text,i)=>{
+      const field=create('fieldset','efficacy-item');field.append(create('legend',null,`${i+1}. ${text}`));
+      SCALE.forEach((label,j)=>{const row=create('label');const radio=create('input');radio.type='radio';radio.name=`efficacy${i+1}`;radio.value=String(j+1);radio.onchange=()=>{answers[i+1]=j+1;next.disabled=Object.keys(answers).length<EFFICACY.length;};row.append(radio,create('span',null,label));field.append(row);});
+      card.append(field);
+    });
+    card.append(error,next);panel.append(card);
+  }
   async function instruction(){
     reset();panel.append(create('h1',null,'Before you begin'));
     const card=create('section','flow-card');
@@ -92,5 +110,5 @@ window.startAssessmentFlow = async ({panel,assessment,logout,changePassword,onQu
   }
   try{panel.textContent='Loading…';current=await request('status');
     if(current?.endedAt){const q=await fetch('/api/questionnaire',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({assessment,action:'status'})}).then(r=>r.json()).catch(()=>({}));if(q.questionnaireCompleted){await onQuiz();return;}}
-    if(current?.endedAt){await submissionView();}else if(current?.startedAt){renderTask(current);}else{await instruction();}}catch(err){reset();panel.append(create('h1',null,'Unable to load your task'),create('p','flow-error',err.message),button('Try again',()=>location.reload()));}
+    if(current?.endedAt){await submissionView();}else if(current?.startedAt){renderTask(current);}else{if((await efficacy({action:'efficacy_status'})).efficacyCompleted)await instruction();else efficacyView();}}catch(err){reset();panel.append(create('h1',null,'Unable to load your task'),create('p','flow-error',err.message),button('Try again',()=>location.reload()));}
 };

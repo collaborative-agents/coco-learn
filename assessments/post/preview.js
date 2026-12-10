@@ -19,6 +19,8 @@
         return json({ ok: true, task: read().task || null });
       }
       case '/api/questionnaire':
+        if (b.action === 'efficacy_submit') save({ efficacy: true });
+        if (b.action === 'efficacy_status' || b.action === 'efficacy_submit') return json({ ok: true, efficacyCompleted: !!read().efficacy });
         if (b.action === 'submit') save({ questionnaire: true });
         return json({ ok: true, mcqCompleted: !!read().mcq, questionnaireCompleted: !!read().questionnaire });
       case '/api/submit': save({ mcq: true }); return json({ ok: true });

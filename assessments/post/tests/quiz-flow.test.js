@@ -42,7 +42,7 @@ test('task screen includes the full handout and a reference download button', as
   const panel=new Element('main');const document={createElement:t=>new Element(t),createTextNode:t=>({textContent:t})};const window={};
   const handout=JSON.parse(await readFile(new URL('../handout.json',import.meta.url),'utf8'));
   const source=await readFile(new URL('../task-flow.js',import.meta.url),'utf8');
-  vm.runInNewContext(source,{window,document,fetch:async (url,options)=>url==='handout.json'?{ok:true,json:async()=>handout}:{ok:true,json:async()=>({ok:true,task:JSON.parse(options?.body||'{}').action==='start'?{startedAt:new Date().toISOString()}:null})},clearInterval,setInterval:()=>0,location:{}});
+  vm.runInNewContext(source,{window,document,fetch:async (url,options)=>url==='handout.json'?{ok:true,json:async()=>handout}:{ok:true,json:async()=>({ok:true,efficacyCompleted:true,task:JSON.parse(options?.body||'{}').action==='start'?{startedAt:new Date().toISOString()}:null})},clearInterval,setInterval:()=>0,location:{}});
   await window.startAssessmentFlow({panel,assessment:'pre',logout:new Element('button'),changePassword:new Element('button'),onQuiz:()=>{}});
   const flatten=n=>[n,...(n.children||[]).flatMap(flatten)];
   assert.ok(flatten(panel).some(n=>n.tag==='strong'&&n.textContent==='Start a new Codex chat'));

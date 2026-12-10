@@ -37,6 +37,12 @@ test('admin-provisioned participant flow persists start and finish and protects 
   const repeat=await call(task,{assessment:'pre',action:'start'},user);assert.deepEqual(repeat.body.task.startedAt,start.body.task.startedAt);
   const answer={assessment:'pre',participantId:'somebodyelse',answers:Array(10).fill('A')};
   const reflection={decision:'Decision',reasoning:'Reason',aiUse:'AI use',alternatives:'Alternatives',challenge:'Challenge',ownership:7};
+  const efficacy=responses=>call(questionnaire,{assessment:'pre',action:'efficacy_submit',responses},user);
+  assert.equal((await efficacy({1:5,2:4,3:3})).statusCode,400);
+  assert.equal((await efficacy({1:5,2:4,3:3,4:6})).statusCode,400);
+  assert.equal((await efficacy({1:5,2:4,3:3,4:2})).statusCode,200);
+  assert.equal((await efficacy({1:1,2:1,3:1,4:1})).statusCode,200);
+  assert.deepEqual(collection('assessment_self_efficacy').docs.map(d=>d.responses),[{1:5,2:4,3:3,4:2}]);
   assert.equal((await call(questionnaire,{assessment:'pre',action:'submit',answers:reflection},user)).statusCode,409);
   assert.equal((await call(submit,answer,user)).statusCode,409);
   const finish=await call(task,{assessment:'pre',action:'finish'},user);assert.ok(finish.body.task.endedAt);

@@ -85,3 +85,4 @@
 .guard-recording[hidden]{display:none}
 
 .previewing{padding-top:44px}.preview-banner{position:fixed;left:0;right:0;top:0;z-index:50;display:flex;gap:12px;align-items:center;justify-content:center;flex-wrap:wrap;padding:8px 14px;background:#fff3cd;color:#5c4400;border-bottom:1px solid #e6cf85;font-size:14px}.preview-banner button{font:inherit;padding:4px 10px;border:1px solid #b8962e;border-radius:8px;background:#fff;cursor:pointer}
+.efficacy-item{border:1px solid var(--line);border-radius:10px;padding:12px 16px;margin:16px 0}.efficacy-item legend{float:none;width:auto;font-weight:600;padding:0 6px}.efficacy-item legend+*{clear:both}.efficacy-item label{display:flex;gap:10px;align-items:center;padding:4px 0;cursor:pointer}

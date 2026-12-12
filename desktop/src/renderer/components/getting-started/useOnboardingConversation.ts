@@ -20,7 +20,7 @@ export const onboardingMessages = {
     'Click Workspace to choose a folder. I’ll create a new game folder inside it.',
   build:
     'I’m building your game.',
-  game: 'Your game is ready in your workspace as coco-game.html.',
+  game: 'Onboarding complete! Your game is ready in your workspace as coco-game.html. You can play it now or ask me to change it.',
   review:
     'Try your updated game. Does it match your idea?',
   done: 'You’re ready to explore Coco on your own. Ask me for help anytime.',
@@ -51,7 +51,10 @@ export default function useOnboardingConversation({
   const [error, setError] = useState('');
   const handledEntry = useRef(0);
   useEffect(() => {
-    if (!active || !state) return;
+    // Keep the final build activity and playable link even after coaching stops.
+    const built = state?.sessionId === sessionId && state?.starterBuild === 'ready' &&
+      state.phase === 'play' && !state.hasChanges;
+    if (!state || (!active && !built)) return;
     const replayGreeting = state.tour === 'meet' && entry?.sessionId === sessionId && entry.sequence !== handledEntry.current;
     if (replayGreeting) handledEntry.current = entry!.sequence;
     setMessages((current) => {
@@ -59,7 +62,9 @@ export default function useOnboardingConversation({
         ? animateOnboardingMessage({...item, text: onboardingMessages.hello}) : item) : current;
       const add = (step: keyof typeof onboardingMessages) => {
         if (!next.some((item) => item.id === onboardingId(step)))
-          next = [...next, animateOnboardingMessage(message(step), next[next.length - 1])];
+          next = [...next, step === 'game' && built
+            ? message(step)
+            : animateOnboardingMessage(message(step), next[next.length - 1])];
       };
       if (state.tour === 'meet') {
         add('hello');
@@ -75,7 +80,7 @@ export default function useOnboardingConversation({
       if (state.tour !== 'meet') {
         add('game');
         if (state.hasChanges && state.phase === 'review') add('review');
-        if (state.tour === 'done' || state.tour === 'finished') add('done');
+        if (state.tour === 'done') add('done');
       }
       return next;
     });

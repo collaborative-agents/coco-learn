@@ -128,8 +128,9 @@ export default class RunnerTutorial {
               ? { kind: 'tool', call: { ...item.call, status: 'error', result: { output: 'Interrupted when Coco closed.' } } } : item);
           }
           this.records.set(user, saved);
-          // Earlier versions offered another tour after a successful modification.
-          if (saved.tour === 'done' || (saved.tour === 'active' && saved.collaborationCelebrated)) {
+          // Older versions kept the tour active until the first customization.
+          if ((saved.starterBuild === 'ready' && saved.tour !== 'finished') ||
+              saved.tour === 'done' || (saved.tour === 'active' && saved.collaborationCelebrated)) {
             saved.tour = 'finished';
             this.save(saved, false);
           }
@@ -349,11 +350,9 @@ export default class RunnerTutorial {
       });
       this.restoreWork(r);
       r.starterBuild = 'ready';
-      r.tour = 'active';
+      r.tour = 'finished';
       r.introAcknowledged = true;
       this.save(r);
-      this.playing(user);
-      this.inviteStarterPlay(user);
       return this.state(user)!;
     } catch (error) {
       r.starterBuild = 'error';
@@ -378,6 +377,7 @@ export default class RunnerTutorial {
   }
   startTour(user: string) {
     const existing = this.record(user);
+    if (existing?.starterBuild === 'ready') return this.state(user)!;
     if (existing?.tour === 'finished' && existing.phase === 'complete') this.start(user);
     if (!this.record(user)) this.start(user);
     const r = this.record(user)!;
@@ -441,7 +441,7 @@ export default class RunnerTutorial {
   }
   completeFourD(user: string) {
     const r = this.record(user);
-    if (!r?.fourDStarted || r.fourDCompleted) return;
+    if (!r?.fourDStarted || r.fourDCompleted || r.tour === 'finished') return;
     r.fourDCompleted = true;
     this.save(r);
     if (r.starterBuild === 'building') this.deps.guide(user, {

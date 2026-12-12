@@ -6,6 +6,7 @@ import {
   screen,
   waitFor,
 } from '@testing-library/react';
+import { onboardingMessages } from '../renderer/components/getting-started/useOnboardingConversation';
 import SessionChatView from '../renderer/components/SessionChatView';
 import WindowControls from '../renderer/components/chat/WindowControls';
 
@@ -359,22 +360,22 @@ it('requires a typed request and a chosen workspace before showing the game', as
     listeners.get('session-init')?.({ sessionId: 'first-chat' });
     listeners.get('runner-focus-composer')?.({ sessionId: 'first-chat' });
   });
-  expect(await screen.findByText(/Hi, I’m Coco!/, {}, {timeout: 3000})).toBeVisible();
+  expect(await screen.findByRole('group', {name: onboardingMessages.hello}, {timeout: 3000})).toBeVisible();
   expect(screen.queryByLabelText('Suggested replies')).not.toBeInTheDocument();
   expect(screen.queryByTitle('Your playable game')).not.toBeInTheDocument();
   const composer = screen.getByRole('textbox', { name: 'Message Coco' });
   fireEvent.change(composer, { target: { value: 'Let’s build a game' } });
   await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Send' })));
-  expect(await screen.findByText(/When working with an agent on a project/, {}, {timeout: 12000})).toBeVisible();
+  expect(await screen.findByRole('group', {name: onboardingMessages.workspace}, {timeout: 12000})).toBeVisible();
   expect(screen.queryByTitle('Your playable game')).not.toBeInTheDocument();
   // Cancelling the native folder dialog leaves this same waiting state.
   await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Choose working folder' })));
   expect(screen.queryByTitle('Your playable game')).not.toBeInTheDocument();
   state = { ...state, starterBuild: 'building', buildActivity: [{ kind: 'tool', call: { id: 'write-1', name: 'write', arguments: {path: '/chosen/coco-game/theme.json'}, status: 'running' } }] };
   await act(async () => listeners.get('runner-state-changed')?.(state));
-  expect(await screen.findByText(/I’m starting to build your game/, {}, {timeout: 12000})).toBeVisible();
+  expect(await screen.findByRole('group', {name: onboardingMessages.build}, {timeout: 12000})).toBeVisible();
   expect(screen.queryByTitle('Your playable game')).not.toBeInTheDocument();
-  state = { ...state, starterBuild: 'ready', tour: 'active', introAcknowledged: true, workspaceDirectory: '/chosen/coco-game' };
+  state = { ...state, starterBuild: 'ready', tour: 'finished', introAcknowledged: true, workspaceDirectory: '/chosen/coco-game' };
   await act(async () => listeners.get('runner-state-changed')?.(state));
   expect(await screen.findByTitle('Your playable game', {}, {timeout: 12000})).toBeVisible();
   await waitFor(() => expect(invoke).toHaveBeenCalledWith('save-chat-conversation', expect.objectContaining({ messages: expect.arrayContaining([expect.objectContaining({id:'onboarding-build',activity:expect.any(Array)})]) })));
@@ -419,7 +420,7 @@ it('finishes the collaboration from a typed approval', async () => {
 });
 
 it('animates the greeting on explicit onboarding entry even when history arrives late', async () => {
-  const greeting = 'Hi, I’m Coco! Let’s build a little game together so you can see how you can collaborate with AI agents. Type “Let’s build a game” below to get started. You can ask me questions here at any time.';
+  const greeting = onboardingMessages.hello;
   const state = {sessionId:'fresh-entry',version:'v1',phase:'play',tour:'meet',hasChanges:false,canUndo:false,error:null};
   let restore: (value: unknown) => void = () => {};
   const history = new Promise(resolve => { restore = resolve; });

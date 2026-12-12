@@ -64,20 +64,31 @@ describe('deferred suggestion context', () => {
     expect(invoke.mock.calls.some(([channel])=> /delete|remove/.test(channel))).toBe(false);
   });
   it('keeps the playable game in chat after onboarding ends', async () => {
-    const listeners = new Map<string, (value: any) => void>();
-    let state = { sessionId: 'game', version: 'v1', tour: 'active', phase: 'play', starterBuild: 'ready', introAcknowledged: true, hasChanges: false, canUndo: false, error: null };
+    const listeners = new Map<string, Set<(value: unknown) => void>>();
+    const emit = (channel: string, value: unknown) =>
+      listeners.get(channel)?.forEach(listener => listener(value));
+    let state = { sessionId: 'game', version: 'v1', tour: 'meet', phase: 'play', starterBuild: 'building', introAcknowledged: true, hasChanges: false, canUndo: false, error: null };
     const invoke = jest.fn(async (channel: string) => {
       if (channel === 'runner-state') return state;
       if (channel === 'runner-preview') return { state, html: '<html><body>My game</body></html>' };
-      if (channel === 'get-chat-conversations') return [{ sessionId: 'game', problem: 'My game', createdAt: 1, updatedAt: 1, messages: [{ id: 'onboarding-game', role: 'tutor', text: 'Your game is ready.' }] }];
+      if (channel === 'get-chat-conversations') return [{ sessionId: 'game', problem: 'My game', createdAt: 1, updatedAt: 1, messages: [] }];
       return null;
     });
-    (window as any).electron = { ipcRenderer: { invoke, sendMessage: jest.fn(), on: (channel: string, fn: any) => { listeners.set(channel, fn); return () => {}; } } };
+    (window as any).electron = { ipcRenderer: { invoke, sendMessage: jest.fn(), on: (channel: string, fn: (value: unknown) => void) => {
+      if (!listeners.has(channel)) listeners.set(channel, new Set());
+      listeners.get(channel)!.add(fn);
+      return () => listeners.get(channel)?.delete(fn);
+    } } };
     render(<SessionChatView />);
-    await act(async () => listeners.get('session-init')?.({ sessionId: 'game', problemStatement: 'My game' }));
+    await act(async () => emit('session-init', { sessionId: 'game', problemStatement: 'My game' }));
+    expect(screen.queryByTitle('Your playable game')).toBeNull();
+    state = { ...state, tour: 'finished', starterBuild: 'ready' };
+    await act(async () => emit('runner-state-changed', state));
     expect(await screen.findByTitle('Your playable game')).toBeVisible();
+    expect(await screen.findByText(/Onboarding complete!/)).toBeVisible();
+    expect(screen.getByRole('button', { name: /Your game is open/ })).toBeEnabled();
     state = { ...state, tour: 'finished', phase: 'review', hasChanges: true };
-    await act(async () => listeners.get('runner-state-changed')?.(state));
+    await act(async () => emit('runner-state-changed', state));
     expect(screen.getByTitle('Your playable game')).toBeVisible();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(screen.queryByText(/Welcome to Coco/)).not.toBeInTheDocument();

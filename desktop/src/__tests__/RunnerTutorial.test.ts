@@ -170,7 +170,7 @@ it('builds the cached starter in the selected folder and reports real file activ
  expect(tutorial.state('alice')?.workspaceDirectory).toBeUndefined();
  tutorial.requestStarterBuild('alice');
  const built=await tutorial.buildStarterInFolder('alice',selected);
- expect(built.starterBuild).toBe('ready');expect(built.tour).toBe('active');
+ expect(built.starterBuild).toBe('ready');expect(built.tour).toBe('finished');
  expect(path.dirname(built.workspaceDirectory!)).toBe(fs.realpathSync(selected));
  expect(fs.readFileSync(path.join(selected,'notes.txt'),'utf8')).toBe('keep me');
  expect(fs.readFileSync(path.join(built.workspaceDirectory!,'coco-game.html'),'utf8')).toContain('<html');
@@ -271,95 +271,48 @@ it('remembers an early workspace choice across a restart', async () => {
  expect((await tutorial.buildRequestedStarter('alice'))?.starterBuild).toBe('ready');
 });
 
-it('keeps all four advice pages through build completion, invites play, then celebrates the first round once', async () => {
- tutorial.startTour('alice');
- guide.mockClear();
- tutorial.suggestGameReview('alice');
- expect(guide).not.toHaveBeenCalled();
- const selected=path.join(root,'suggestion-project');fs.mkdirSync(selected);
- tutorial.requestStarterBuild('alice');
- const build = tutorial.buildStarterInFolder('alice',selected);
- expect(tutorial.state('alice')?.starterBuild).toBe('building');
- expect(guide.mock.calls[0][1]).toMatchObject({milestone:'four-d-intro', action:'four-d-complete'});
- expect(guide.mock.calls[0][1].pages.map((page: {title:string}) => page.title)).toEqual(['Delegation','Description','Discernment','Diligence']);
- const built = await build;
- expect(fs.existsSync(path.join(built.workspaceDirectory!, 'coco-game.html'))).toBe(true);
- tutorial.suggestGameReview('alice');
- expect(guide).toHaveBeenCalledTimes(1);
- tutorial.completeFourD('alice');
- expect(guide.mock.calls.at(-1)[1]).toMatchObject({milestone:'game-ready', action:'play'});
- tutorial.completeFourD('alice');
- expect(guide).toHaveBeenCalledTimes(2);
- tutorial.firstGameOver('alice');
- expect(guide.mock.calls.at(-1)[1]).toMatchObject({
-   milestone:'game-created', highlight:'understanding', text:expect.stringContaining('“Check my understanding”'),
- });
- tutorial.firstGameOver('alice');
- tutorial.suggestGameReview('alice');
- expect(guide).toHaveBeenCalledTimes(3);
- tutorial.dispose();
- tutorial=new RunnerTutorial({starterPause:async()=>{},dataDir:root,node:process.execPath,guide,changed,validate});
- tutorial.completeFourD('alice');
- tutorial.suggestGameReview('alice');
- expect(guide).toHaveBeenCalledTimes(3);
+it.each([true, false])('finishes on validation regardless of whether the learner read the tips (%s)', async read => {
+  const selected = path.join(root, 'project');
+  fs.mkdirSync(selected);
+  const state = tutorial.startTour('alice');
+  tutorial.requestStarterBuild('alice');
+  guide.mockClear();
+  const pending = tutorial.buildStarterInFolder('alice', selected);
+  expect(tutorial.state('alice')).toMatchObject({ starterBuild: 'building', tour: 'meet' });
+  expect(guide.mock.calls[0][1].pages).toHaveLength(4);
+  if (read) tutorial.completeFourD('alice');
+  const built = await pending;
+  expect(built).toMatchObject({ tour: 'finished', starterBuild: 'ready', hasChanges: false });
+  expect(changed).toHaveBeenLastCalledWith('alice', expect.objectContaining({ tour: 'finished' }));
+  guide.mockClear();
+  tutorial.completeFourD('alice');
+  tutorial.firstGameOver('alice');
+  tutorial.suggestGameReview('alice');
+  tutorial.completeUnderstanding('alice', state.sessionId);
+  expect(tutorial.startTour('alice')).toMatchObject({ tour: 'finished', sessionId: state.sessionId });
+  expect(guide).not.toHaveBeenCalled();
+  tutorial.writing('alice');
+  tutorial.customizationPrompt('alice');
+  expect(tutorial.state('alice')?.phase).toBe('writing');
+  expect(guide.mock.calls.at(-1)[1]).toMatchObject({ milestone: 'customize-prompt' });
 });
 
-it('waits for the build if the reader finishes the four pages first', async () => {
- const selected=path.join(root,'fast-reader');fs.mkdirSync(selected);
- tutorial.startTour('alice');
- tutorial.requestStarterBuild('alice');
- const build = tutorial.buildStarterInFolder('alice',selected);
- tutorial.completeFourD('alice');
- expect(guide.mock.calls.at(-1)[1]).toMatchObject({milestone:'game-building',status:'progress'});
- await build;
- expect(guide.mock.calls.at(-1)[1]).toMatchObject({milestone:'game-ready',action:'play'});
- tutorial.writing('alice');
- guide.mockClear();
- tutorial.suggestIdeaCheck('alice');
- expect(guide).not.toHaveBeenCalled();
-});
-
-it('does not interrupt reading if the user has already played a round', async () => {
- const selected=path.join(root,'early-player');fs.mkdirSync(selected);
- tutorial.startTour('alice');
- tutorial.requestStarterBuild('alice');
- await tutorial.buildStarterInFolder('alice',selected);
- guide.mockClear();
- tutorial.firstGameOver('alice');
- expect(guide).not.toHaveBeenCalled();
- tutorial.completeFourD('alice');
- expect(guide.mock.calls.at(-1)[1].milestone).toBe('game-created');
-});
-
-it('offers modification choices once after the game quiz, even before the first game over', async () => {
- const selected = path.join(root, 'quiz-project');fs.mkdirSync(selected);
- const state = tutorial.startTour('alice');
- tutorial.requestStarterBuild('alice');
- await tutorial.buildStarterInFolder('alice', selected);
- guide.mockClear();
- tutorial.completeUnderstanding('alice', 'another-session');
- expect(guide).not.toHaveBeenCalled();
- tutorial.completeUnderstanding('alice', state.sessionId);
- expect(tutorial.state('alice')).toMatchObject({understandingCompleted:true, firstGameOver:false, phase:'play'});
- expect(guide).toHaveBeenCalledTimes(1);
- expect(guide.mock.calls[0][1]).toMatchObject({
-   milestone:'understanding-complete', action:'customize',
-   actionLabel:'Modify my game', secondaryAction:'finish-setup', secondaryActionLabel:'Explore on my own',
- });
- tutorial.firstGameOver('alice');
- tutorial.suggestGameReview('alice');
- expect(guide).toHaveBeenCalledTimes(1);
- tutorial.dispose();
- tutorial=new RunnerTutorial({starterPause:async()=>{},dataDir:root,node:process.execPath,guide,changed,validate});
- expect(tutorial.state('alice')?.understandingCompleted).toBe(true);
- tutorial.completeUnderstanding('alice', state.sessionId);
- expect(guide).toHaveBeenCalledTimes(1);
- tutorial.writing('alice');
- tutorial.customizationPrompt('alice');
- expect(tutorial.state('alice')?.phase).toBe('writing');
- expect(guide.mock.calls.at(-1)[1]).toMatchObject({
-   milestone:'customize-prompt', prompt:'Change the fox into a cat.', action:'dismiss', actionLabel:'Got it',
- });
+it('credits previously built games without requiring a modification or a new workspace', async () => {
+  const selected = path.join(root, 'earlier');
+  fs.mkdirSync(selected);
+  tutorial.startTour('alice');
+  tutorial.requestStarterBuild('alice');
+  const built = await tutorial.buildStarterInFolder('alice', selected);
+  tutorial.dispose();
+  const file = path.join(root, 'runner-tutorial', 'alice', 'state.json');
+  const saved = JSON.parse(fs.readFileSync(file, 'utf8'));
+  fs.writeFileSync(file, JSON.stringify({ ...saved, tour: 'active' }));
+  tutorial = new RunnerTutorial({ dataDir: root, node: process.execPath, guide, changed, validate });
+  expect(tutorial.state('alice')).toMatchObject({
+    tour: 'finished', workspaceDirectory: built.workspaceDirectory, hasChanges: false,
+  });
+  expect(JSON.parse(fs.readFileSync(file, 'utf8')).tour).toBe('finished');
+  expect(tutorial.state('bob')).toBeNull();
 });
 
 it('does not announce a created game or unlock modification choices after a failed build', async () => {
@@ -413,7 +366,7 @@ it.each(['active', 'done'])('finishes older post-game tours saved as %s without 
  expect(guide).not.toHaveBeenCalled();
 });
 
-it('ends onboarding after the first published customization without repeating Training', async () => {
+it('keeps onboarding complete through failed and successful optional edits', async () => {
  const selected = path.join(root, 'collaboration-project');fs.mkdirSync(selected);
  const state = tutorial.startTour('alice');
  tutorial.requestStarterBuild('alice');
@@ -424,22 +377,18 @@ it('ends onboarding after the first published customization without repeating Tr
  tutorial.begin('alice', state.sessionId, jest.fn(), 'what would you recommend?');
  await tutorial.finish('alice', state.sessionId, true);
  expect(celebrations()).toHaveLength(0);
- expect(tutorial.state('alice')?.tour).toBe('active');
+ expect(tutorial.state('alice')?.tour).toBe('finished');
  tutorial.begin('alice', state.sessionId, jest.fn(), 'make it daylight');
  tutorial.tools('alice', state.sessionId).updateTheme({timeOfDay:'day'});
  validate.mockRejectedValueOnce(Error('Preview failed'));
  expect(await tutorial.finish('alice', state.sessionId, true)).toBe(false);
  expect(celebrations()).toHaveLength(0);
- expect(tutorial.state('alice')?.tour).toBe('active');
+ expect(tutorial.state('alice')?.tour).toBe('finished');
  tutorial.begin('alice', state.sessionId, jest.fn(), 'make it daylight');
  tutorial.tools('alice', state.sessionId).updateTheme({timeOfDay:'day'});
  expect(await tutorial.finish('alice', state.sessionId, true)).toBe(true);
  expect(fs.readFileSync(path.join(built.workspaceDirectory!, 'coco-game.html'), 'utf8')).toContain('"timeOfDay":"day"');
- expect(celebrations()).toHaveLength(1);
- expect(celebrations()[0][1]).toMatchObject({
-   sessionId:state.sessionId, action:'dismiss', actionLabel:'Done',
-   text:expect.stringContaining('Your introduction is complete'),
- });
+ expect(celebrations()).toHaveLength(0);
  expect(tutorial.state('alice')).toMatchObject({tour:'finished',phase:'review',hasChanges:true});
  expect(guide.mock.calls.some(([,message]) => message.milestone === 'show-around')).toBe(false);
  tutorial.dispose();
@@ -449,7 +398,7 @@ it('ends onboarding after the first published customization without repeating Tr
  tutorial.begin('alice', state.sessionId, jest.fn(), 'make it sunset');
  tutorial.tools('alice', state.sessionId).updateTheme({timeOfDay:'sunset'});
  expect(await tutorial.finish('alice', state.sessionId, true)).toBe(true);
- expect(celebrations()).toHaveLength(1);
+ expect(celebrations()).toHaveLength(0);
 });
 
 it('introduces the understanding check in a one-time Diligence bubble', () => {

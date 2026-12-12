@@ -1291,7 +1291,7 @@ it('reveals Agent 101 without highlighting the section', async () => {
 });
 
 
-it.each([true, false])('advances the Tool tour only after the side quest opens successfully (%s)', async (succeeds) => {
+it.each([true, false])('keeps the optional side quest independent of the Tool walkthrough (%s)', async (succeeds) => {
   const original = invoke.getMockImplementation()!;
   let finish!: () => void;
   invoke.mockImplementation((channel, ...args) => channel === 'tool-chapter-start'
@@ -1308,7 +1308,7 @@ it.each([true, false])('advances the Tool tour only after the side quest opens s
   expect(window.electron.ipcRenderer.sendMessage).not.toHaveBeenCalledWith('learning-tour-progress', 'side-quest-started');
   await act(async () => finish());
   if (succeeds) {
-    expect(window.electron.ipcRenderer.sendMessage).toHaveBeenCalledWith('learning-tour-progress', 'side-quest-started');
+    expect(screen.queryByRole('dialog', { name: 'Chapter 1 · Tool' })).not.toBeInTheDocument();
   } else {
     expect(window.electron.ipcRenderer.sendMessage).not.toHaveBeenCalledWith('learning-tour-progress', 'side-quest-started');
     expect(screen.getByText('Could not open quest')).toBeVisible();
@@ -1316,25 +1316,16 @@ it.each([true, false])('advances the Tool tour only after the side quest opens s
   }
 });
 
-it.each(['tool-reading', 'tool-flow', 'side-quest'] as const)('reopens the Tool chapter when resuming at %s without advancing the tour', async step => {
-  render(<TrainingView guideLearningStep={step} />);
+it('reopens the Tool window with a direct path to the game and no quest start', async () => {
+  render(<TrainingView guideLearningStep="new" />);
   await screen.findByRole('button', { name: 'Chapter 1: Tool. Available' });
   const subscriptions = (window.electron.ipcRenderer.on as jest.Mock).mock.calls;
   const resume = subscriptions.find(([channel]) => channel === 'open-training-panel')![1];
-  await act(async () => resume({ resumeLearningStep: step }));
+  await act(async () => resume({ resumeLearningStep: 'new' }));
   expect(screen.getByRole('dialog', { name: 'Chapter 1 · Tool' })).toBeVisible();
-  expect(window.electron.ipcRenderer.sendMessage).not.toHaveBeenCalledWith('learning-tour-progress', 'tool-opened');
+  await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Start game' })));
+  expect(invoke).toHaveBeenCalledWith('runner-start');
   expect(invoke).not.toHaveBeenCalledWith('tool-chapter-start');
-});
-
-it.each(['side-quest-intro', 'new'] as const)('reopens the existing side quest when resuming at %s', async step => {
-  render(<TrainingView guideLearningStep={step} />);
-  await screen.findByRole('button', { name: 'Chapter 1: Tool. Available' });
-  const subscriptions = (window.electron.ipcRenderer.on as jest.Mock).mock.calls;
-  const resume = subscriptions.find(([channel]) => channel === 'open-training-panel')![1];
-  await act(async () => resume({ resumeLearningStep: step }));
-  expect(invoke).toHaveBeenCalledWith('tool-chapter-start');
-  expect(window.electron.ipcRenderer.sendMessage).not.toHaveBeenCalledWith('learning-tour-progress', 'side-quest-started');
 });
 
 it('does not automatically finish reading when the Tool page fits or is scrolled', async () => {
@@ -1353,43 +1344,14 @@ it('does not automatically finish reading when the Tool page fits or is scrolled
   ]);
 });
 
-it('waits 10 seconds on the Tool page before requesting the flow reminder', async () => {
-  const { rerender } = render(<TrainingView guideLearningStep="tool-reading" />);
-  const tool = await screen.findByRole('button', { name: 'Chapter 1: Tool. Available' });
-  jest.useFakeTimers();
-  try {
-    const send = window.electron.ipcRenderer.sendMessage as jest.Mock;
-    fireEvent.click(tool);
-    act(() => jest.advanceTimersByTime(9999));
-    expect(send).not.toHaveBeenCalledWith('learning-tour-progress', 'tool-reminder-due');
-    act(() => jest.advanceTimersByTime(1));
-    expect(send.mock.calls.filter(([channel, event]) => channel === 'learning-tour-progress' && event === 'tool-reminder-due')).toHaveLength(1);
-    rerender(<TrainingView guideLearningStep="tool-flow" />);
-    act(() => jest.advanceTimersByTime(30000));
-    expect(send.mock.calls.filter(([channel, event]) => channel === 'learning-tour-progress' && event === 'tool-reminder-due')).toHaveLength(1);
-  } finally {
-    jest.useRealTimers();
-  }
-});
-
-it('cancels the flow reminder when the Tool page is closed or hidden', async () => {
-  const { rerender } = render(<TrainingView guideLearningStep="tool-reading" />);
-  const tool = await screen.findByRole('button', { name: 'Chapter 1: Tool. Available' });
-  jest.useFakeTimers();
-  try {
-    fireEvent.click(tool);
-    act(() => jest.advanceTimersByTime(5000));
-    fireEvent.click(within(screen.getByRole('dialog', { name: 'Chapter 1 · Tool' })).getByRole('button', { name: 'Close task details' }));
-    act(() => jest.advanceTimersByTime(30000));
-    expect(window.electron.ipcRenderer.sendMessage).not.toHaveBeenCalledWith('learning-tour-progress', 'tool-reminder-due');
-    fireEvent.click(tool);
-    act(() => jest.advanceTimersByTime(5000));
-    rerender(<TrainingView guideLearningStep="tool-reading" visible={false} />);
-    act(() => jest.advanceTimersByTime(30000));
-    expect(window.electron.ipcRenderer.sendMessage).not.toHaveBeenCalledWith('learning-tour-progress', 'tool-reminder-due');
-  } finally {
-    jest.useRealTimers();
-  }
+it('lets a new user open Tool before joining a course', async () => {
+  const original = invoke.getMockImplementation()!;
+  invoke.mockImplementation((channel, ...args) => channel === 'design-course-state'
+    ? Promise.resolve({ enrolled: false, completed: [] }) : original(channel, ...args));
+  render(<TrainingView guideLearningStep="tool" guideHighlight="tool" />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Chapter 1: Tool. Available' }));
+  expect(screen.getByRole('dialog', { name: 'Chapter 1 · Tool' })).toBeVisible();
+  expect(invoke).not.toHaveBeenCalledWith('tool-chapter-start');
 });
 
 it('opens the design workshop with a code and shows a day that needs no upload', async () => {

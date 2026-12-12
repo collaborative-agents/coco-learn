@@ -1594,7 +1594,8 @@ function SessionChatContent() {
     };
   }, [openSidePanel]);
   const runnerGameReady = Boolean(runnerState && runnerState.sessionId === viewedConversationId &&
-    runnerState.tour !== 'meet' && runnerState.tour !== 'finished' && runnerState.tour !== 'skipped');
+    (runnerState.starterBuild === 'ready' ||
+      (runnerState.tour !== 'meet' && runnerState.tour !== 'finished' && runnerState.tour !== 'skipped')));
   useEffect(() => {
     // Show the finished game beside the chat once, without fighting a user who closed it.
     if (!runnerGameReady || !runnerState || autoOpenedGameFor.current === runnerState.sessionId) return;

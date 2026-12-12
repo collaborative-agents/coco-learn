@@ -1,5 +1,7 @@
-import { learningIntroduction, nextLearningStep, type LearningEvent } from '../shared/learning-introduction';
-import { readLearningProgress, saveLearningProgress } from './learning-introduction-progress';
+import { learningIntroduction, nextLearningStep, onboardingReminder, type LearningEvent } from '../shared/learning-introduction';
+import {
+  gettingStartedStatusPath, hasCompletedGame, readLearningProgress, reminderStep, saveLearningProgress,
+} from './learning-introduction-progress';
 import { designCharacter } from './game/character-artist';
 import { captureCharacterArt } from './game/art-evidence';
 import { reviewCharacterArt } from './game/art-review';
@@ -703,28 +705,25 @@ ipcMain.on('getting-started-guide-dismiss', (event) => {
   if (event.sender === avatarWindow?.webContents && readHideAvatarSetting()) avatarWindow?.hide();
 });
 
-const gettingStartedStatusPath = () => path.join(
-  app.getPath('userData'),
-  `getting-started-${encodeURIComponent(currentUserId ?? '')}.json`,
-);
 function markGettingStartedComplete(user: string) {
-  saveLearningProgress(app.getPath('userData'), user, 'complete');
+  const root = app.getPath('userData');
+  if (hasCompletedGame(root, user)) return;
   try {
-    const saved = JSON.parse(fs.readFileSync(gettingStartedStatusPath(), 'utf8'));
-    if (saved.participantId === user && saved.activity === 'agent-game' && saved.completedAt) return;
-  } catch { /* First completion for this account. */ }
-  fs.writeFileSync(gettingStartedStatusPath(), JSON.stringify({
-    participantId: user, completedAt: new Date().toISOString(), activity: 'agent-game',
-  }), 'utf8');
+    saveLearningProgress(root, user, 'complete');
+    fs.writeFileSync(gettingStartedStatusPath(root, user), JSON.stringify({
+      participantId: user, completedAt: new Date().toISOString(), activity: 'agent-game',
+    }), 'utf8');
+  } catch (error) {
+    // The validated game is already saved. A status write must not invalidate it.
+    log.warn('[Getting Started] Could not save completion:', String(error));
+  }
   sendToChat('getting-started-complete', { activity: 'agent-game' });
 }
 ipcMain.handle('getting-started-status', () => {
   if (!hasInterfaceSession() || !currentUserId) return { complete: false };
-  if (runnerTutorial.state(currentUserId)?.tour === 'finished') return { complete: true };
-  try {
-    const saved = JSON.parse(fs.readFileSync(gettingStartedStatusPath(), 'utf-8'));
-    return { complete: saved?.participantId === currentUserId && saved?.activity === 'agent-game' && Boolean(saved?.completedAt) };
-  } catch { return { complete: false }; }
+  const complete = runnerTutorial.state(currentUserId)?.tour === 'finished' ||
+    readLearningProgress(app.getPath('userData'), currentUserId) === 'complete';
+  return { complete };
 });
 
 ipcMain.handle('get-coco-mascot-data-url', (event) => {
@@ -757,7 +756,7 @@ ipcMain.handle('save-html-preview', async (event, payload: { html?: unknown } = 
     fs.writeFileSync(result.filePath, payload.html, 'utf-8');
     if (currentUserId && gettingStartedAwaitingHtml?.participantId === currentUserId) {
       try {
-        fs.writeFileSync(gettingStartedStatusPath(), JSON.stringify({
+        fs.writeFileSync(gettingStartedStatusPath(app.getPath('userData'), currentUserId), JSON.stringify({
           participantId: currentUserId,
           articleId: gettingStartedAwaitingHtml.articleId,
           completedAt: new Date().toISOString(),
@@ -822,11 +821,10 @@ function publishRunnerGuide(force = false) {
   });
   // Highlighted learning tips are anchored beside the real control in the app.
   const anchored = isAnchoredLearningGuide(guide) && chatWindow?.isVisible() && !chatWindow.isMinimized();
-  const inPage = anchored || guide.learningStep === 'tool-reading';
-  const presentation = JSON.stringify(inPage ? null : guide);
+  const presentation = JSON.stringify(anchored ? null : guide);
   if (!force && presentation === lastRunnerGuidePresentation) return;
   lastRunnerGuidePresentation = presentation;
-  avatarWindow.webContents.send('runner-guide', inPage ? null : guide);
+  avatarWindow.webContents.send('runner-guide', anchored ? null : guide);
 }
 
 /** Prepare B only while the user has chosen to show Coco. */
@@ -913,12 +911,8 @@ const runnerTutorial = new RunnerTutorial({
     if (user !== currentUserId || !hasInterfaceSession()) return;
     if (state.tour === 'finished') {
       markGettingStartedComplete(user);
-      if (activeRunnerGuide?.sessionId === state.sessionId) {
-        activeRunnerGuide = null;
-        lastRunnerGuidePresentation = null;
-        avatarWindow?.webContents.send('runner-guide', null);
-        publishGuideHighlight();
-      }
+      if (activeRunnerGuide?.sessionId === state.sessionId ||
+          activeRunnerGuide?.sessionId === setupGuideSession) clearRunnerGuide();
     }
     if (!interfacePreview) void axios.post(`http://127.0.0.1:${process.env.TUTOR_PORT || '8081'}/agent/tutorial-status`, { sessionId: state.sessionId, phase: state.phase, failure: state.failure ?? null }, { headers: { Authorization: `Bearer ${piBridgeToken}` }, timeout: 3000 }).catch(error => log.warn('[Runner] Could not update coaching context:', String(error)));
     chatWindow?.webContents.send('runner-state-changed', state);
@@ -970,12 +964,14 @@ function focusRunnerComposer(user: string, animateGreeting = false) {
   sendToChat('runner-state-changed', state);
   sendToChat('runner-focus-composer', { sessionId: state.sessionId, animateGreeting });
 }
-// Setup teaches Coco's desktop behavior; the game is an optional Training task.
+// The profile and the first game are separate onboarding checkpoints.
 let welcomedUser: string | null = null;
 const setupGuideSession = 'coco-setup';
 let pendingTrainingWelcome: string | null = null;
 function clearSetupGuide() {
-  if (activeRunnerGuide?.sessionId !== setupGuideSession) return;
+  if (activeRunnerGuide?.sessionId === setupGuideSession) clearRunnerGuide();
+}
+function clearRunnerGuide() {
   activeRunnerGuide = null;
   lastRunnerGuidePresentation = null;
   avatarWindow?.webContents.send('runner-guide', null);
@@ -987,7 +983,8 @@ function showTrainingWelcome() {
   const user = pendingTrainingWelcome;
   pendingTrainingWelcome = null;
   const progress = readLearningProgress(app.getPath('userData'), user);
-  const step = progress && progress !== 'game' && progress !== 'complete' ? progress : 'welcome';
+  if (progress === 'complete' || progress === 'game') return;
+  const step = progress ?? 'welcome';
   sendToChat('open-training-panel', { resumeLearningStep: step });
   applyAvatarVisibility(readHideAvatarSetting());
   showRunnerGuide(user, learningIntroduction(setupGuideSession, step));
@@ -1010,7 +1007,7 @@ function advanceLearningIntroduction(event: LearningEvent) {
 }
 ipcMain.on('learning-tour-progress', (event, progress: LearningEvent) => {
   if (event.sender !== chatWindow?.webContents || !hasInterfaceSession()) return;
-  if (progress === 'tool-opened' || progress === 'tool-reminder-due' || progress === 'side-quest-started') advanceLearningIntroduction(progress);
+  if (progress === 'tool-opened') advanceLearningIntroduction(progress);
 });
 ipcMain.on('runner-guide-control-used', (event, value: { instructionId?: string; target?: RunnerGuide['highlight'] } = {}) => {
   if (event.sender !== chatWindow?.webContents || !hasInterfaceSession() ||
@@ -1019,23 +1016,46 @@ ipcMain.on('runner-guide-control-used', (event, value: { instructionId?: string;
   activeRunnerGuide = { ...activeRunnerGuide, highlight: undefined };
   publishGuideHighlight();
 });
-function welcomeToCoco() {
-  if (!hasInterfaceSession() || !currentUserId || !isOnboardingComplete() || welcomedUser === currentUserId) return;
-  welcomedUser = currentUserId;
-  const progress = readLearningProgress(app.getPath('userData'), currentUserId);
-  const tutorial = runnerTutorial.state(currentUserId);
+function showOnboardingReminder() {
+  const user = currentUserId;
+  if (!user || !hasInterfaceSession() || isQuitting || onboardingWindow?.isVisible() ||
+      (!interfacePreview && cocoSleeping) || readHideAvatarSetting() ||
+      activeRunnerGuide?.action === 'resume-onboarding') return;
+  if (!isOnboardingComplete()) {
+    showRunnerGuide(user, onboardingReminder(setupGuideSession, 'profile'));
+    return;
+  }
+  if (!tutoringAllowed && !interfacePreview) return;
+  const step = reminderStep(readLearningProgress(app.getPath('userData'), user), runnerTutorial.state(user));
+  if (step) showRunnerGuide(user, onboardingReminder(setupGuideSession, step));
+}
+function resumeIntroduction(user: string, returning = false) {
+  const tutorial = runnerTutorial.state(user);
+  const progress = readLearningProgress(app.getPath('userData'), user);
   if (progress === 'complete' || tutorial?.tour === 'finished') {
-    markGettingStartedComplete(currentUserId);
+    markGettingStartedComplete(user);
     return;
   }
-  if (tutorial?.tour && tutorial.tour !== 'skipped') {
-    saveLearningProgress(app.getPath('userData'), currentUserId, 'game');
-    focusRunnerComposer(currentUserId);
+  if (returning && (progress || tutorial?.tour) && !readHideAvatarSetting()) {
+    showOnboardingReminder();
     return;
   }
-  pendingTrainingWelcome = currentUserId;
+  if (progress === 'game' || (tutorial?.tour && tutorial.tour !== 'skipped')) {
+    openStarterGame(user);
+    return;
+  }
+  pendingTrainingWelcome = user;
   openTraining();
   showTrainingWelcome();
+}
+function welcomeToCoco() {
+  if (!hasInterfaceSession() || !currentUserId || !isOnboardingComplete() || welcomedUser === currentUserId) return;
+  if (!interfacePreview && !tutoringAllowed) {
+    openTraining();
+    return;
+  }
+  welcomedUser = currentUserId;
+  resumeIntroduction(currentUserId, true);
 }
 function openAfterSetup() {
   clearSetupGuide();
@@ -1053,14 +1073,17 @@ ipcMain.on('onboarding-step', (event, step: unknown) => {
   clearSetupGuide();
   avatarWindow?.hide();
 });
-ipcMain.handle('runner-start', (event) => {
-  const user = requireRunnerSender(event);
+function openStarterGame(user: string) {
   const state = runnerTutorial.startTour(user);
+  if (state.tour !== 'finished') saveLearningProgress(app.getPath('userData'), user, 'game');
+  pendingTrainingWelcome = null;
+  clearSetupGuide();
   if (state.tour !== 'meet' || state.workspaceDirectory)
     saveConversationDirectory(state.sessionId, runnerTutorial.workspace(user, state.sessionId)!);
   focusRunnerComposer(user, state.tour === 'meet');
-  return { state };
-});
+  return state;
+}
+ipcMain.handle('runner-start', (event) => ({ state: openStarterGame(requireRunnerSender(event)) }));
 ipcMain.handle('runner-state', (event) => {
   if (![chatWindow?.webContents, avatarWindow?.webContents].includes(event.sender))
     throw new Error('Runner state is only available in Coco windows.');
@@ -1106,7 +1129,13 @@ ipcMain.handle(
       if (!hasInterfaceSession() || !currentUserId || (event.sender !== avatarWindow?.webContents && event.sender !== chatWindow?.webContents))
         return { error: 'Open Coco and sign in first.' };
       if (activeRunnerGuide?.sessionId !== setupGuideSession) return {};
-      if (payload.action === 'show-around') advanceLearningIntroduction('training-understood');
+      if (payload.action === 'resume-onboarding' && activeRunnerGuide.action === 'resume-onboarding') {
+        clearSetupGuide();
+        if (!isOnboardingComplete()) openPrimaryTrayAction();
+        else resumeIntroduction(currentUserId);
+      } else if (payload.action === 'start-game' && activeRunnerGuide.learningStep === 'new') {
+        return { state: openStarterGame(requireRunnerSender(event)) };
+      } else if (payload.action === 'show-around') advanceLearningIntroduction('training-understood');
       else if (payload.action === 'dismiss') clearSetupGuide();
       return {};
     }
@@ -1737,7 +1766,9 @@ const createOnboardingWindow = () => {
     onboardingWindow?.show();
   });
 
-  onboardingWindow.on('hide', clearSetupGuide);
+  onboardingWindow.on('hide', () => {
+    if (!isOnboardingComplete()) showOnboardingReminder();
+  });
 
   onboardingWindow.on('closed', () => {
     practiceCapture = null;
@@ -2463,8 +2494,12 @@ const createChatWindow = () => {
   chatWindow.on('focus', refreshRunnerGuide);
   chatWindow.on('blur', refreshRunnerGuide);
   chatWindow.on('show', () => { refreshRunnerGuide(); showTrainingWelcome(); });
-  chatWindow.on('hide', refreshRunnerGuide);
-  chatWindow.on('minimize', refreshRunnerGuide);
+  const onChatHidden = () => {
+    if (isOnboardingComplete()) showOnboardingReminder();
+    refreshRunnerGuide();
+  };
+  chatWindow.on('hide', onChatHidden);
+  chatWindow.on('minimize', onChatHidden);
   chatWindow.on('restore', refreshRunnerGuide);
   chatWindow.setAlwaysOnTop(chatWindowPinned);
   chatWindow.loadURL(`${resolveHtmlPath('index.html')}?view=session`);
@@ -5296,11 +5331,7 @@ ipcMain.handle(
       };
     if (activeRunnerGuide?.sessionId === setupGuideSession && activeRunnerGuide.learningStep === 'new') {
       try {
-        const user = requireRunnerSender(event);
-        const state = runnerTutorial.startTour(user);
-        saveLearningProgress(app.getPath('userData'), user, 'game');
-        clearSetupGuide();
-        focusRunnerComposer(user, state.tour === 'meet');
+        const state = openStarterGame(requireRunnerSender(event));
         return { success: true, sessionId: state.sessionId };
       } catch (error) {
         return { success: false, error: error instanceof Error ? error.message : String(error) };

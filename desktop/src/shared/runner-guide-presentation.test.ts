@@ -28,7 +28,7 @@ it.each(['retry','play','customize','finish'] as const)('keeps the useful %s act
 it('anchors the Training and Agent 101 overview tips while retaining floating tips for other steps', () => {
   expect(isAnchoredLearningGuide(learningIntroduction('setup', 'training'))).toBe(true);
   expect(isAnchoredLearningGuide(learningIntroduction('setup', 'tool'))).toBe(true);
-  for (const step of ['welcome', 'side-quest', 'side-quest-intro', 'new'] as const) {
+  for (const step of ['welcome', 'new'] as const) {
     expect(isAnchoredLearningGuide(learningIntroduction('setup', step))).toBe(false);
   }
   expect(isAnchoredLearningGuide({ ...guide, highlight: 'tool' })).toBe(false);

@@ -94,18 +94,9 @@ export default function TrainingView({
       setGettingStartedOpen(false);
       setQuestOpen(false);
       setRevealAgent101(value => value + 1);
-      if (step && ['tool-reading', 'tool-flow', 'side-quest'].includes(step)) {
+      if (step === 'new') {
         setQuestLevel(0);
         setQuestOpen(true);
-      }
-      if (step === 'side-quest-intro' || step === 'new') {
-        setStartingToolChat(true);
-        setToolChatError('');
-        void api('tool-chapter-start').catch(reason => {
-          setQuestLevel(0);
-          setQuestOpen(true);
-          setToolChatError(reason instanceof Error ? reason.message : 'Could not reopen your side quest. Please try again.');
-        }).finally(() => setStartingToolChat(false));
       }
     });
     return () => { off?.(); };
@@ -119,23 +110,9 @@ export default function TrainingView({
     });
   }, [revealAgent101, guideHighlight, visible]);
   useEffect(() => {
-    if (!visible || !questOpen || questLevel !== 0 || guideLearningStep !== 'tool-reading') return undefined;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const scheduleReminder = () => {
-      clearTimeout(timer);
-      if (!document.hidden) {
-        timer = setTimeout(() => {
-          window.electron?.ipcRenderer.sendMessage('learning-tour-progress', 'tool-reminder-due');
-        }, 10000);
-      }
-    };
-    scheduleReminder();
-    document.addEventListener('visibilitychange', scheduleReminder);
-    return () => {
-      clearTimeout(timer);
-      document.removeEventListener('visibilitychange', scheduleReminder);
-    };
-  }, [visible, questOpen, questLevel, guideLearningStep]);
+    const off = window.electron?.ipcRenderer.on('runner-focus-composer', () => setQuestOpen(false));
+    return () => { off?.(); };
+  }, []);
   const toolProgress = useToolChapterProgress();
   const contextProgress = useContextChapterProgress();
   const tokenProgress = useTokenChapter();
@@ -277,7 +254,7 @@ export default function TrainingView({
           questOpen
         }
       >
-        {joined && <>
+        {(joined || guideLearningStep === 'tool' || guideLearningStep === 'new') && <>
         <GettingStarted />
         <div id="onboarding-agent101">
         <AgenticQuest
@@ -443,13 +420,33 @@ export default function TrainingView({
         busy={startingToolChat}
         headerAction={
           <>
+            {questLevel === 0 && guideLearningStep === 'new' && (
+              <button
+                type="button"
+                className="training-primary agentic-chapter-action"
+                disabled={startingToolChat}
+                onClick={async () => {
+                  setStartingToolChat(true);
+                  setToolChatError('');
+                  try {
+                    const result = await api('runner-start');
+                    if (result?.error) throw new Error(result.error);
+                    setQuestOpen(false);
+                  } catch (reason) {
+                    setToolChatError(reason instanceof Error ? reason.message : 'Could not open your game.');
+                  } finally {
+                    setStartingToolChat(false);
+                  }
+                }}
+              >Start game</button>
+            )}
             {questComplete && (
               <span className="agentic-quest-completed">Completed</span>
             )}
             <button
               type="button"
               className={
-                questComplete
+                questComplete || (questLevel === 0 && guideLearningStep === 'new')
                   ? questLevel === 0 ? 'agentic-chapter-action' : 'agentic-quest-retry'
                   : 'training-primary agentic-chapter-action'
               }
@@ -472,7 +469,6 @@ export default function TrainingView({
                   ] as const;
                   await api(channels[questLevel]);
                   setQuestOpen(false);
-                  if (questLevel === 0) window.electron?.ipcRenderer.sendMessage('learning-tour-progress', 'side-quest-started');
                 } catch (reason) {
                   setToolChatError(
                     reason instanceof Error ? reason.message : String(reason),

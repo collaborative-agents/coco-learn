@@ -263,6 +263,15 @@
   margin: 0;
   border-radius: var(--coco-radius-control);
   box-shadow: 0 2px 10px rgb(0 0 0 / 8%);
+  max-width: calc(100% - 48px);
+  justify-content: flex-end;
+}
+.training-toolbar .training-error {
+  flex-basis: 100%;
+  overflow-wrap: anywhere;
+}
+.training-page .training-toolbar .training-delete-progress {
+  color: var(--coco-color-danger, #b42318);
 }
 .training-toolbar button[aria-pressed='true'] {
   background: var(--coco-color-accent-soft);

@@ -1,3 +1,4 @@
+import { resetAdmin } from './admin-reset';
 import { learningIntroduction, nextLearningStep, type LearningEvent } from '../shared/learning-introduction';
 import { readLearningProgress, saveLearningProgress } from './learning-introduction-progress';
 import { designCharacter } from './game/character-artist';
@@ -648,6 +649,58 @@ ipcMain.handle('study-student-mode', async (_event, enabled?: unknown) => {
     createTray();
   }
   return { available, enabled: available && adminStudentMode };
+});
+let resettingAdmin = false;
+ipcMain.handle('admin-reset-self', async (event, mode: unknown) => {
+  const owner = chatWindow;
+  const client = gatewayClient;
+  if (!owner || event.sender !== owner.webContents || !client || resettingAdmin)
+    throw Error('Open Training in the signed-in Coco window to reset.');
+  resettingAdmin = true;
+  try {
+    await resetAdmin(mode, {
+      root: app.getPath('userData'),
+      gateway: client,
+      currentAdmin: () => isAuthenticated && !isQuitting && !interfacePreview &&
+        !owner.isDestroyed() && owner === chatWindow && client === gatewayClient &&
+        canSkipPrerequisites() ? currentUserId : null,
+      busy: () => agentRuns.busy || Boolean(currentUserId &&
+        runnerTutorial.state(currentUserId)?.starterBuild === 'building'),
+      confirm: async (action, user) => {
+        const deleting = action === 'delete-progress';
+        const { response } = await dialog.showMessageBox(owner, {
+          type: 'warning',
+          buttons: ['Cancel', deleting ? 'Delete all progress and log out' : 'Clear caches and log out'],
+          defaultId: 0, cancelId: 0, noLink: true,
+          message: deleting ? `Delete all progress for ${user}?` : `Replay onboarding for ${user}?`,
+          detail: (deleting
+            ? 'This permanently deletes your study progress, submissions, assessments, grades, Agent 101 progress and Coco chat history on this computer and in the cloud. This cannot be undone.'
+            : 'This clears your local onboarding state, tutorial game and app caches. Training progress, submissions and chats stay saved.') +
+            '\n\nCoco will sign you out and restart. Sign back in with the same account to start onboarding again. Your admin role and workspace files stay intact.',
+        });
+        return response === 1;
+      },
+      clearCaches: async () => {
+        const { session } = owner.webContents;
+        await Promise.all([session.clearCache(), session.clearCodeCaches({}), session.clearAuthCache()]);
+      },
+      finish: (warning) => {
+        clearAuthSession(app.getPath('userData'));
+        client.clearAuthSession();
+        isAuthenticated = false;
+        currentUserId = null;
+        currentStudyRole = null;
+        adminStudentMode = false;
+        delete process.env.LLM_ROUTER_API_KEY;
+        runnerTutorial.dispose();
+        if (warning) dialog.showErrorBox('Reset needs attention', warning);
+        app.relaunch();
+        app.quit();
+      },
+    });
+  } finally {
+    resettingAdmin = false;
+  }
 });
 ipcMain.on('getting-started-guide', (event, payload: { articleId?: unknown; phase?: unknown } = {}) => {
   if (!hasInterfaceSession() || event.sender !== chatWindow?.webContents) return;
@@ -5349,6 +5402,8 @@ ipcMain.handle('get-chat-conversations', (_event, options?: { includeQuests?: bo
 
 ipcMain.removeHandler('save-chat-conversation');
 ipcMain.handle('save-chat-conversation', (_event, payload) => {
+  // A pending renderer autosave can arrive while the reset is restarting Coco.
+  if (!hasInterfaceSession()) return { success: false };
   saveConversation({
     ...(payload ?? {}),
     messages: chatStreams.overlay(payload?.sessionId, payload?.messages ?? []),

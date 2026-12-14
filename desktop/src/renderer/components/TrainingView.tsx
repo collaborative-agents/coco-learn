@@ -55,13 +55,20 @@ export default function TrainingView({
     setCode('');
     requestAnimationFrame(() => (joinedCourse ? timelineHeading : codeTrigger).current?.focus());
   }
+  const [adminBeforeEnrollment, setAdminBeforeEnrollment] = useState(false);
   const designActive = workshop.enrolled && !workshop.generalSelected;
   const joined = designActive || workshop.generalSelected === true;
   useEffect(() => {
     if (!visible) return undefined;
     let current = true;
     api('design-course-state').then(value => {
-      if (current && value && typeof value.enrolled === 'boolean') setWorkshop(value);
+      if (!current || !value || typeof value.enrolled !== 'boolean') return;
+      setWorkshop(value);
+      if (!value.enrolled && !value.generalSelected) {
+        void api('study-student-mode').then(mode => {
+          if (current) setAdminBeforeEnrollment(mode?.available === true && !mode.enabled);
+        }).catch(() => setAdminBeforeEnrollment(false));
+      }
     }).catch(() => {});
     return () => { current = false; };
   }, [visible, refreshKey]);
@@ -187,6 +194,19 @@ export default function TrainingView({
     ? adminAvailable
     : state?.role === 'admin' || state?.role === 'super_admin';
   const adminMode = canUseStudentMode && !studentMode;
+  const allowReset = joined ? adminMode : adminBeforeEnrollment;
+  const [resetError, setResetError] = useState('');
+  const reset = async (mode: 'replay' | 'delete-progress') => {
+    setBusy(true);
+    setResetError('');
+    try {
+      await api('admin-reset-self', mode);
+    } catch (reason) {
+      setResetError(reason instanceof Error ? reason.message : 'Could not reset Coco.');
+    } finally {
+      setBusy(false);
+    }
+  };
   const trainingUnlocked = !studentExperience || preAssessmentComplete;
   const trainingComplete = Boolean(
     state?.days.length === 7 && state.days.every((day) => day.completed_at),
@@ -422,16 +442,30 @@ export default function TrainingView({
           )}
           </>}
           {designActive && error && <p role="alert" className="training-error">{error}</p>}
-          {joined && canUseStudentMode && (
+          {((joined && canUseStudentMode) || allowReset) && (
             <div className="training-toolbar">
-              <button
+              {allowReset && <>
+                {resetError && <p role="alert" className="training-error">{resetError}</p>}
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => reset('replay')}
+                >Replay onboarding and clear caches</button>
+                <button
+                  type="button"
+                  className="training-delete-progress"
+                  disabled={busy}
+                  onClick={() => reset('delete-progress')}
+                >Delete all progress</button>
+              </>}
+              {joined && <button
                 type="button"
                 aria-pressed={studentMode}
                 disabled={busy}
                 onClick={() => act(() => api('study-student-mode', !studentMode))}
               >
                 {studentMode ? 'Exit student mode' : 'Student mode'}
-              </button>
+              </button>}
             </div>
           )}
         </section>

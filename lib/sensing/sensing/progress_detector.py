@@ -261,8 +261,7 @@ class ProgressDetector:
     screen
         The ``Screen`` instance used to capture a fresh screenshot on each
         tick (via its ``_inspect()`` coroutine). Also queried for the last
-        active click timestamp so we skip ticks when a pause is clearly in
-        progress (pause detector supersedes us).
+        input timestamp, which the judge sees as idle time.
     streamer
         The ``Streamer`` used to fetch recent actions from in-memory storage.
     log_path
@@ -491,6 +490,7 @@ class ProgressDetector:
             fresh_obs=fresh_obs,
             curriculum_state=curriculum_state,
             competency_counts=competency_counts,
+            input_idle_seconds=now - self._screen.get_last_active_click_time(),
         )
         judgment = await asyncio.to_thread(self._run_judge, user_text)
 
@@ -544,6 +544,7 @@ class ProgressDetector:
         fresh_obs: str = "",
         curriculum_state: dict | None = None,
         competency_counts: dict | None = None,
+        input_idle_seconds: float | None = None,
     ) -> str:
         lines = []
 
@@ -584,6 +585,16 @@ class ProgressDetector:
             current_ts = _dt.now().strftime("%Y-%m-%d %H:%M:%S")
             lines.append(
                 f'<current_state timestamp="{current_ts}">\n{fresh_obs.strip()}\n</current_state>'
+            )
+            lines.append("")
+
+        # Idle time is evidence for the judge to weigh, not a trigger: no input
+        # also means reading, watching, thinking, or waiting on an AI.
+        if input_idle_seconds is not None:
+            lines.append(
+                "<input_activity>\n"
+                f"No keyboard, click, or scroll input for {max(0.0, input_idle_seconds):.0f}s.\n"
+                "</input_activity>"
             )
             lines.append("")
 

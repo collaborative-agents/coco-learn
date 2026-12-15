@@ -284,3 +284,100 @@ it('does not fall back to A when B is already holding a lesson or another sugges
   expect(BrowserWindow).not.toHaveBeenCalled();
   t.controller.dispose();
 });
+
+const automaticAdvice = (observationId: string) => ({
+  sessionId: 'session',
+  observationId,
+  status: 'struggling',
+  rawObservation: 'A chart is open',
+  scenario: 'ai_upskilling',
+  suggestion: {
+    kind: 'content' as const,
+    title: 'Label the axes',
+    copyText: 'Add axis labels.',
+    fourDDimension: 'description' as const,
+    triggerType: 'struggle',
+  },
+});
+
+it('records a shown suggestion bubble with the same fields as the pop-up', async () => {
+  const t = setup();
+  t.state.active = true;
+  const advice = automaticAdvice('obs-1');
+  t.controller.showNotification({
+    message: advice.suggestion.title,
+    notifType: 'proactive-suggestion',
+    actionLabel: 'Show me how →',
+    suggestion: advice.suggestion,
+    observationId: advice.observationId,
+    status: advice.status,
+    rawObservation: advice.rawObservation,
+    scenario: advice.scenario,
+  });
+  t.controller.dismissNotification();
+  t.state.hidden = false;
+  t.controller.recordAvatarSuggestion(advice);
+  t.controller.recordAvatarSuggestion(advice);
+  expect(t.gateway.addNotification).toHaveBeenCalledTimes(2);
+  const [corner, bubble] = t.gateway.addNotification.mock.calls.map(
+    ([notification]) => notification as Record<string, unknown>,
+  );
+  expect(bubble).toEqual({
+    ...corner,
+    id: expect.any(String),
+    shownAt: expect.any(Date),
+  });
+  expect(bubble).toEqual(
+    expect.objectContaining({
+      category: 'proactive_suggestion',
+      notificationType: 'proactive-suggestion',
+      sessionId: 'session',
+      observationId: 'obs-1',
+      fourDDimension: 'description',
+      triggerType: 'struggle',
+    }),
+  );
+  expect(bubble.id).not.toBe(corner.id);
+  t.controller.dispose();
+});
+
+it('resolves a suggestion bubble once, as accepted or dismissed', async () => {
+  const t = setup();
+  t.state.hidden = false;
+  t.controller.recordAvatarSuggestion(automaticAdvice('obs-1'));
+  const [[{ id }]] = t.gateway.addNotification.mock.calls;
+  t.controller.resolveAvatarSuggestion('other', 'accepted');
+  t.controller.resolveAvatarSuggestion('obs-1', 'accepted');
+  t.controller.resolveAvatarSuggestion('obs-1', 'dismissed');
+  jest.advanceTimersByTime(5 * 60_000);
+  await Promise.resolve();
+  expect(t.gateway.resolveNotification).toHaveBeenCalledTimes(1);
+  expect(t.gateway.resolveNotification).toHaveBeenCalledWith(id, 'accepted');
+
+  t.controller.recordAvatarSuggestion(automaticAdvice('obs-2'));
+  const second = t.gateway.addNotification.mock.calls[1][0].id;
+  t.controller.resolveAvatarSuggestion('obs-2', 'dismissed');
+  await Promise.resolve();
+  expect(t.gateway.resolveNotification).toHaveBeenLastCalledWith(
+    second,
+    'dismissed',
+  );
+  t.controller.dispose();
+});
+
+it('resolves a suggestion bubble as ignored when unanswered, replaced, or cleared', async () => {
+  const t = setup();
+  t.state.hidden = false;
+  t.controller.recordAvatarSuggestion(automaticAdvice('obs-1'));
+  jest.advanceTimersByTime(5 * 60_000);
+  t.controller.recordAvatarSuggestion(automaticAdvice('obs-2'));
+  t.controller.recordAvatarSuggestion(automaticAdvice('obs-3'));
+  t.controller.clearAvatarSuggestion();
+  t.controller.resolveAvatarSuggestion('obs-3', 'accepted');
+  await Promise.resolve();
+  const ids = t.gateway.addNotification.mock.calls.map(([n]) => n.id);
+  expect(t.gateway.resolveNotification.mock.calls).toEqual(
+    ids.map((id) => [id, 'ignored']),
+  );
+  t.controller.dispose();
+});

@@ -871,6 +871,7 @@ ipcMain.on('automatic-suggestion-response', (event, response: {observationId?: s
   }
   showAdviceAvatar();
   recordAutomaticSuggestion(advice, 'bubble');
+  proactive.recordAvatarSuggestion(advice);
 });
 
 function recordAutomaticSuggestion(advice: import('../shared/automatic-suggestion').AutomaticSuggestion, surface: 'bubble' | 'notification') {
@@ -3409,6 +3410,7 @@ function applyAvatarVisibility(hidden: boolean): void {
     pendingAutomaticSuggestion = null;
     proactive.invalidateInvite();
     clearAvatarInvite('ignored');
+    proactive.clearAvatarSuggestion();
     proactive.dismissAdviceNotification();
     avatarWindow?.webContents.send('automatic-suggestion-clear', {});
     adviceAvatarActive = false;
@@ -4314,7 +4316,16 @@ ipcMain.on(
 // Forward an explicit user reaction (bubble engage/dismiss) to the sensing
 // server's /feedback endpoint, which logs it into the shared training data.
 ipcMain.removeAllListeners('training-feedback');
-ipcMain.on('training-feedback', async (_event, payload) => {
+ipcMain.on('training-feedback', async (event, payload) => {
+  // Closing advice beside Coco is reported here as dismiss feedback.
+  if (
+    event.sender === avatarWindow?.webContents &&
+    payload?.kind === 'dismiss' &&
+    payload.surface === 'bubble' &&
+    typeof payload.observation_id === 'string'
+  ) {
+    proactive.resolveAvatarSuggestion(payload.observation_id, 'dismissed');
+  }
   try {
     const sensingPort = process.env.SENSING_PORT || '8080';
     await axios.post(
@@ -5027,6 +5038,9 @@ ipcMain.on(
     },
   ) => {
     if (payload?.surface === 'notification') proactive.dismissNotification();
+    if (payload?.surface === 'bubble' && payload.observationId) {
+      proactive.resolveAvatarSuggestion(payload.observationId, 'accepted');
+    }
 
     const suggestion = payload?.suggestion;
     if (!suggestion) return;

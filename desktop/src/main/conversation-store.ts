@@ -8,7 +8,7 @@ import isQuestConversation from '../shared/quest-conversations';
  * one JSON record per conversation makes history reads simple and lets a crash
  * leave, at worst, the previous complete snapshot intact.
  */
-import { randomUUID } from 'crypto';
+import { createHash, randomUUID } from 'crypto';
 import fs from 'fs';
 import path from 'path';
 import { app } from 'electron';
@@ -117,13 +117,52 @@ export function tutorRestoreMessage(message: StoredChatMessage): {
   };
 }
 
-function storePath(): string {
-  return path.join(app.getPath('userData'), 'chat-conversations.json');
+// Saved chats belong to the signed-in account. Main supplies the account; with
+// none there is nothing to read and nowhere to save.
+let currentAccount: () => string | null = () => null;
+
+export function setConversationAccount(account: () => string | null): void {
+  currentAccount = account;
+}
+
+/**
+ * One file per account. The pre-account `chat-conversations.json` records no
+ * owner. Most machines have one participant, so the first account to open its
+ * store after the upgrade takes it over. Before, every account on the machine
+ * saw it, so this shows it to no one new. Moving the file means only that
+ * account gets it.
+ */
+function storePath(): string | null {
+  const account = currentAccount();
+  if (!account) return null;
+  const file = path.join(
+    app.getPath('userData'),
+    'chat-conversations',
+    `${createHash('sha256').update(account).digest('hex')}.json`,
+  );
+  if (!fs.existsSync(file)) adoptLegacyConversations(file);
+  return file;
+}
+
+function adoptLegacyConversations(file: string): void {
+  const legacy = path.join(app.getPath('userData'), 'chat-conversations.json');
+  if (!fs.existsSync(legacy)) return;
+  try {
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.renameSync(legacy, file);
+  } catch (error) {
+    log.warn(
+      '[conversation-store] could not move earlier chat history:',
+      error,
+    );
+  }
 }
 
 function writeConversations(conversations: StoredConversation[]): void {
+  const file = storePath();
+  if (!file) return;
   try {
-    const file = storePath();
+    fs.mkdirSync(path.dirname(file), { recursive: true });
     const temp = `${file}.tmp`;
     fs.writeFileSync(temp, `${JSON.stringify(conversations, null, 2)}\n`);
     fs.renameSync(temp, file);
@@ -210,8 +249,10 @@ export function mergeConversationMessages(
 export function readConversations(
   isActive?: (requestId: string) => boolean,
 ): StoredConversation[] {
+  const file = storePath();
+  if (!file) return [];
   try {
-    const parsed = JSON.parse(fs.readFileSync(storePath(), 'utf8')) as unknown;
+    const parsed = JSON.parse(fs.readFileSync(file, 'utf8')) as unknown;
     if (!Array.isArray(parsed)) return [];
     return parsed
       .filter((value): value is StoredConversation => {

@@ -108,6 +108,9 @@ import type { SessionContextInput } from './services/pi-harness';
 import isChatOutOfView from './services/chat-visibility';
 import AgentProgressReminder from './services/agent-progress-reminder';
 import { CocoGatewayClient, GatewayHttpError } from './services/gateway-client';
+import { createGatewayOutbox } from './services/gateway-outbox';
+import gatewaySessionDetails from './services/gateway-session-details';
+import backfillGatewayConversations from './services/gateway-backfill';
 import { createTutoringAccessRefresher, tutoringAccessFromPolicy } from './services/tutoring-access';
 import {
   clearAuthSession,
@@ -6165,6 +6168,27 @@ ipcMain.handle('set-user-id', async (event, userId) => {
   return { success: true };
 });
 
+// One-time upload of conversations lost to unregistered sessions. It runs in
+// the background after sign-in and defers itself (without being marked done)
+// until the Gateway can report which sessions it already has.
+function scheduleGatewayBackfill(): void {
+  const userId = currentUserId;
+  const client = gatewayClient;
+  if (!client || !userId || !isAuthenticated) return;
+  setTimeout(() => {
+    if (currentUserId !== userId || gatewayClient !== client) return;
+    backfillGatewayConversations({
+      gateway: client,
+      userDataPath: app.getPath('userData'),
+      userId,
+      currentUser: () =>
+        isAuthenticated && gatewayClient === client ? currentUserId : null,
+      conversations: () => readConversations(),
+      logger: log,
+    }).catch((error) => log.warn('[Backfill] failed:', error));
+  }, 10_000);
+}
+
 interface DesktopAuthCredentials {
   participantId?: string;
   email?: string;
@@ -6307,6 +6331,7 @@ const authenticate = async (
       clearAuthSession(app.getPath('userData'));
     }
     log.info(`[Auth] ${mode} succeeded for ${session.participantId}`);
+    scheduleGatewayBackfill();
     return { success: true, participantId: session.participantId };
   } catch (error) {
     log.warn(`[Auth] ${mode} failed: ${String(error)}`);
@@ -6916,7 +6941,20 @@ app
     gatewayClient = interfacePreview ? null : CocoGatewayClient.fromEnvironment(
       log,
       app.isPackaged ? PACKAGED_GATEWAY_URL : '',
+      {
+        // Failed message writes are replayed on sign-in and on an interval.
+        outbox: createGatewayOutbox(app.getPath('userData'), {
+          warn: (message) => log.warn(message),
+        }),
+        // Sessions first seen through a message write (resumed conversations,
+        // Agent 101 chapters, practice suggestions) are registered from here.
+        describeSession: (sessionId) =>
+          gatewaySessionDetails(
+            readConversations().find((saved) => saved.sessionId === sessionId),
+          ),
+      },
     );
+    gatewayClient?.startOutboxFlush();
 
     const storedAuth = interfacePreview ? null : readAuthSession(app.getPath('userData'));
     if (gatewayClient && storedAuth) {
@@ -6931,6 +6969,7 @@ app
         adminStudentMode = false;
         await configureParticipantRouterCredential();
         log.info(`[Auth] restored session for ${restored.participantId}`);
+        scheduleGatewayBackfill();
       } catch (error) {
         clearAuthSession(app.getPath('userData'));
     currentUserId = null;

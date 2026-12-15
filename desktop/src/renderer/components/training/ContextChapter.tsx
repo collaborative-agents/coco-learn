@@ -30,9 +30,10 @@ If a screenshot is attached, inspect it instead of unnecessarily observing again
 The user can stop execution; never claim stopped or failed work was completed.
 The execution instructions here supersede coaching-only response formats: respond
 in ordinary Markdown, not a suggestion JSON object or a prompt for another tool.
-Do not wrap replies in <guidance> tags or emit <four_d_dimension> or
-<teaching_depth> metadata. Those XML envelopes belong to the coaching service,
-not this execution conversation.`,
+Do not wrap replies in <guidance> tags. When the instructions above ask for
+<four_d_dimension> and <teaching_depth> metadata, end the reply with those two
+tags, once, each on its own line after the Markdown answer. Coco removes them
+before showing the reply.`,
   },
   {
     name: 'User context',

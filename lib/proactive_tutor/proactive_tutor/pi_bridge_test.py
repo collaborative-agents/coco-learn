@@ -321,3 +321,58 @@ def test_art_review_requires_configured_vision_model(bridge, monkeypatch):
     client.headers['Authorization'] = 'Bearer secret'
     monkeypatch.delenv('OBSERVER_MODEL', raising=False)
     assert client.post('/agent/v1/chat/completions', json={'messages': [], 'purpose': 'art_review'}).status_code == 503
+
+
+def test_coached_reply_advances_curriculum_for_session_and_foreground(bridge):
+    client, foreground, _ = bridge
+    client.headers["Authorization"] = "Bearer secret"
+    coached = []
+    foreground._update_curriculum_state = lambda trigger, dimension: coached.append(
+        (trigger, dimension)
+    )
+    for session_id in ("a", "b"):
+        client.post(f"/agent/sessions/{session_id}", json={"model": "fake"})
+    client.post("/agent/active/b")
+    for session_id, dimension in (
+        ("a", "delegation"),
+        ("b", "Discernment"),
+        ("b", "none"),
+    ):
+        client.post(
+            "/agent/turn",
+            headers={"X-Coco-Session": session_id},
+            json={
+                "user_text": "Help",
+                "text": "Reply",
+                "four_d_dimension": dimension,
+                "teaching_depth": "introduce",
+            },
+        )
+    assert coached == [("teaching_moment", "discernment")]
+    a = client.post("/agent/sessions/a", json={"model": "fake"}).json()
+    assert "delegation: 1" in a["profile"]
+    assert "discernment: 0" in a["profile"]
+
+
+def test_foreground_session_starts_from_the_coaching_curriculum(bridge):
+    client, foreground, _ = bridge
+    client.headers["Authorization"] = "Bearer secret"
+    foreground.curriculum_state = {
+        "framework_introduced": True,
+        "delegation_introduced": False,
+        "description_introduced": True,
+        "discernment_introduced": False,
+        "diligence_introduced": False,
+    }
+    foreground.competency_counts = {
+        "delegation": 0,
+        "description": 2,
+        "discernment": 0,
+        "diligence": 0,
+    }
+    foreground.intervention_count = 2
+    client.post("/agent/active/a")
+    profile = client.post("/agent/sessions/a", json={"model": "fake"}).json()["profile"]
+    assert "description: 2" in profile
+    background = client.post("/agent/sessions/b", json={"model": "fake"}).json()
+    assert "description: 0" in background["profile"]

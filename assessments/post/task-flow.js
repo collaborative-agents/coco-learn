@@ -37,6 +37,7 @@ window.startAssessmentFlow = async ({panel,assessment,logout,changePassword,onQu
     reset();panel.append(create('h1',null,'Before you begin'));
     const card=create('section','flow-card');
     const lead=create('p');lead.append(document.createTextNode('In this assessment, you will work through a task '),create('strong',null,'by collaborating with AI'),document.createTextNode('. Afterwards, you will answer questions about the task. '),create('strong',null,'You cannot use AI for those questions.'),document.createTextNode(' Your screen will be recorded while you answer them.'));
+    const timed=create('p');timed.append(create('strong',null,'This task is timed.'),document.createTextNode(' Once the timer starts, it cannot be paused, and reloading the page will not stop it. Please start only when you can finish in one sitting.'));
     const list=create('ol');
     const ai=create('li');ai.append(document.createTextNode('Use Codex for this task. '),create('strong',null,'Start a new Codex chat'),document.createTextNode(' for it rather than continuing an older one. When you finish, you will '),create('strong',null,'submit your Codex log'),document.createTextNode(' with your answer sheet.'));const setup=create('details','flow-setup');setup.append(create('summary',null,'First time using Codex? Set it up now (not timed)'));
     const steps=create('ol');
@@ -48,7 +49,7 @@ window.startAssessmentFlow = async ({panel,assessment,logout,changePassword,onQu
     list.append(create('li',null,'Select “Start task” when you are ready. Your task time starts then, and the task and its reference files appear.'));
     const error=create('p','flow-error');
     const start=button('Start task',async e=>{const b=e.currentTarget;b.disabled=true;error.textContent='';try{current=await request('start');await renderTask(current);}catch(err){message(error,err.message);b.disabled=false;}});
-    card.append(lead,list,error,start);panel.append(card);
+    card.append(lead,timed,list,error,start);panel.append(card);
   }
   function quizInstructions(){
     reset();panel.append(create('h1',null,'Before the questions'));

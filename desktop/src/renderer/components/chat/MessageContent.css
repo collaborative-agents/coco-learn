@@ -120,7 +120,8 @@
   background: var(--coco-color-surface);
   color: #1e3a5f;
   font-family: var(--coco-font-mono);
-  font-size: var(--coco-text-control);
+  /* Relative, so code matches the text around it (body, table, heading). */
+  font-size: 0.875em;
 }
 
 .chat-markdown pre {
@@ -182,7 +183,7 @@
   overflow-x: auto;
   border-spacing: 0;
   border-collapse: collapse;
-  font-size: var(--coco-text-caption);
+  font-size: var(--coco-text-control);
 }
 
 .chat-markdown th,

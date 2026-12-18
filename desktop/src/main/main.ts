@@ -141,6 +141,7 @@ import {
   restorableMessages,
   saveConversation,
   saveConversationDirectory,
+  setConversationAccount,
   setConversationEnded,
   settleStoredReply,
 } from './conversation-store';
@@ -555,6 +556,8 @@ let resumableSessionId: string | null = null;
 const activeChatRequests = new Set<string>();
 const readConversations = () =>
   readStoredConversations((requestId) => activeChatRequests.has(requestId));
+// Saved chats are read and written only for the signed-in account.
+setConversationAccount(() => (hasInterfaceSession() ? currentUserId : null));
 const chatStreams = new ChatStreamStore();
 let pendingTaskLabel: string | null = null;
 // The struggle time chosen for the current session. Re-sent whenever sensing
@@ -5611,6 +5614,20 @@ function endCurrentSession() {
     );
 }
 
+// A chat belongs to the account it was started under. When the account
+// changes, drop the open chat and the chat window's copy of it, so nothing from
+// the previous account is shown, resumed, or saved under the next one.
+function leavePreviousAccountChat(previousUserId: string | null): void {
+  if (previousUserId === currentUserId) return;
+  log.info("[Chat] Account changed; closing the previous account's chat.");
+  if (isSessionActive) endCurrentSession();
+  void agentRuns.abort();
+  currentSessionId = null;
+  resumableSessionId = null;
+  pendingTaskLabel = null;
+  if (chatWindow && !chatWindow.isDestroyed()) chatWindow.destroy();
+}
+
 // ── Local chat turn ────────────────────────────────────────────────────────────
 // Chat requests run in a persistent pi session. The local tutor service supplies
 // the configured model, profile context, and existing screen/memory tools.
@@ -6281,6 +6298,7 @@ const authenticate = async (
   mode: 'signin' | 'signup',
   credentials: DesktopAuthCredentials,
 ) => {
+  const previousUserId = currentUserId;
   if (!gatewayClient) {
     return {
       success: false,
@@ -6316,6 +6334,7 @@ const authenticate = async (
     pendingTrainingWelcome = null;
     currentUserId = session.participantId;
     isAuthenticated = true;
+    leavePreviousAccountChat(previousUserId);
     agent101.notifyAccountChanged();
     currentStudyRole = null;
     adminStudentMode = false;
@@ -6337,6 +6356,7 @@ const authenticate = async (
     log.warn(`[Auth] ${mode} failed: ${String(error)}`);
     currentUserId = null;
     isAuthenticated = false;
+    leavePreviousAccountChat(previousUserId);
     agent101.notifyAccountChanged();
     currentStudyRole = null;
     adminStudentMode = false;

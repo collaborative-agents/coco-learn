@@ -1,6 +1,7 @@
 /** @jest-environment node */
 import axios from 'axios';
 import registerReactiveChat from './reactive-chat';
+import { CocoGatewayClient } from './services/gateway-client';
 import { consumeTutorStream } from './services/tutor-stream';
 import type { TutorStreamEvent } from './services/tutor-stream';
 jest.mock('axios');
@@ -331,4 +332,70 @@ it.each(['text', 'voice'])('uses normal chat for %s onboarding questions that ne
   expect(t.run).toHaveBeenCalledWith(expect.objectContaining({ game: undefined }));
   expect(runner.tools).not.toHaveBeenCalled();
   expect(runner.finish).not.toHaveBeenCalled();
+});
+
+describe('Gateway session registration through chat turns', () => {
+  const settleWrites = async () => {
+    for (let i = 0; i < 10; i += 1)
+      await new Promise((resolve) => setImmediate(resolve));
+  };
+  function withGateway(t: ReturnType<typeof setup>) {
+    const fetchImpl = jest.fn().mockResolvedValue({ ok: true, status: 201 });
+    const client = new CocoGatewayClient({
+      gatewayUrl: 'https://gateway.example',
+      fetchImpl: fetchImpl as unknown as typeof fetch,
+      harnessVersionProvider: () => ({}),
+    });
+    client.setAuthSession('token', 'alice');
+    Object.assign(t.deps, { gateway: () => client });
+    return () =>
+      fetchImpl.mock.calls.map(([url, init]) => {
+        const body = JSON.parse(String(init.body));
+        return url.endsWith('/api/storage/sessions')
+          ? `session ${body._id}`
+          : `message ${body.sid} ${body.a.type}`;
+      });
+  }
+
+  it('registers a resumed conversation before writing its messages', async () => {
+    const t = setup();
+    // Resuming marks the local session active, so no session start runs.
+    t.deps.resume.mockResolvedValue(true);
+    const writes = withGateway(t);
+    await t.handlers['send-chat-message'](t.event, {
+      requestId: 'r',
+      userText: 'Continue',
+    });
+    await settleWrites();
+    expect(t.deps.startSession).not.toHaveBeenCalled();
+    expect(writes()).toEqual([
+      'session session',
+      'message session user',
+      'message session AITutor',
+    ]);
+  });
+
+  it('lands practice suggestions in a registered session without starting one', async () => {
+    const t = setup();
+    t.state.active = false;
+    const writes = withGateway(t);
+    jest.mocked(axios.post).mockResolvedValue({ data: {} });
+    jest
+      .mocked(consumeTutorStream)
+      .mockImplementationOnce(async (_url, _body, emit) => {
+        emit({ type: 'done', guidance: 'Practice' });
+      });
+    await t.handlers['send-chat-message'](t.event, {
+      requestId: 'r',
+      userText: '',
+      requestKind: 'practice_suggestions',
+    });
+    await settleWrites();
+    expect(t.deps.startSession).not.toHaveBeenCalled();
+    expect(writes()).toEqual([
+      'session session',
+      'message session user',
+      'message session AITutor',
+    ]);
+  });
 });

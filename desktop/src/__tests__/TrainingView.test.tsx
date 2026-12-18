@@ -1477,3 +1477,32 @@ it('walks through the film brief before asking for the Day 1 screenshot', async 
   fireEvent.click(lesson.getByRole('button', { name: 'Close task details' }));
   expect(screen.getByRole('button', { name: /Day 2 — Plan/ })).toBeDisabled();
 });
+
+it.each(['admin', 'super_admin'] as const)('offers two separate self resets only in admin mode for %s', async role => {
+  me.role = role;
+  render(<TrainingView />);
+  const replay = await screen.findByRole('button', {name: 'Replay onboarding and clear caches'});
+  await act(async () => fireEvent.click(replay));
+  expect(invoke).toHaveBeenCalledWith('admin-reset-self', 'replay');
+  await act(async () => fireEvent.click(screen.getByRole('button', {name: 'Delete all progress'})));
+  expect(invoke).toHaveBeenCalledWith('admin-reset-self', 'delete-progress');
+  fireEvent.click(screen.getByRole('button', {name: 'Student mode'}));
+  await screen.findByRole('button', {name: 'Exit student mode'});
+  expect(screen.queryByRole('button', {name: /Replay onboarding|Delete all progress/})).toBeNull();
+});
+
+it('hides admin reset controls for participants', async () => {
+  render(<TrainingView />);
+  await screen.findByRole('region', {name:'Learning progress'});
+  expect(screen.queryByRole('button', {name: /Replay onboarding|Delete all progress/})).toBeNull();
+});
+
+it('allows an admin to replay without first joining a workshop', async () => {
+  me.role = 'admin';
+  const original = invoke.getMockImplementation()!;
+  invoke.mockImplementation((channel, ...args) => channel === 'design-course-state'
+    ? Promise.resolve({ enrolled: false, completed: [] }) : original(channel, ...args));
+  render(<TrainingView />);
+  expect(await screen.findByRole('button', {name: 'Replay onboarding and clear caches'})).toBeVisible();
+  expect(invoke).not.toHaveBeenCalledWith('study-me');
+});

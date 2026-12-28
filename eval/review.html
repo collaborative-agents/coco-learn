@@ -1,0 +1,277 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Coco · Proactive support review</title>
+<style>
+:root{--bg:#f6f7f9;--line:#e1e5ed;--ink:#1d2330;--muted:#616e82;--blue:#3567d6;--green:#10785d;--violet:#7654ba}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+header,.bar,.meta,.actions,summary{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+header{padding:12px 18px;background:white;border-bottom:1px solid var(--line);gap:14px}
+h1,h2,h3,p{margin:0}h1{font-size:17px}h2{font-size:16px}h3{font-size:15px;margin:6px 0}
+small,.muted,.axis{font-size:12px;color:var(--muted)}
+button,select,input{color:inherit;font:inherit;font-size:13px;max-width:100%;accent-color:var(--blue)}
+button,select{padding:5px 9px;border:1px solid #d6dbe4;border-radius:6px;background:#fff;cursor:pointer}
+button:hover,button.active{background:#edf3ff;color:#204fb4;border-color:#a6bcf3}
+button:disabled{opacity:.45;cursor:default}
+main{display:grid;grid-template-columns:minmax(410px,1.15fr) minmax(390px,1fr);gap:16px;padding:16px;align-items:start}
+main>*{min-width:0}aside{position:sticky;top:10px;max-height:calc(100vh - 20px);overflow:auto}
+.panel,article{background:#fff;border:1px solid var(--line);border-radius:10px;padding:13px;margin-bottom:12px}
+video{display:block;width:100%;border-radius:7px;background:#101521;max-height:50vh;min-height:135px}
+.bar{justify-content:space-between;margin:10px 0}
+#clock,.axis,.time{font-variant-numeric:tabular-nums}
+#clock,.time{font-weight:600}
+#tracks{position:relative;user-select:none;touch-action:none;cursor:crosshair;margin-top:14px}
+.lane{position:relative;height:21px;background:#e6eaf0;overflow:hidden;border-radius:4px;margin:3px 0 6px}
+.mark{position:absolute;height:100%;min-width:2px;border-right:1px solid #ffffff60;overflow:hidden;white-space:nowrap;color:white;font-size:11px;line-height:21px;text-indent:4px}
+#needle{position:absolute;top:0;bottom:0;width:2px;background:#152744;pointer-events:none}
+#needle:before{content:"";position:absolute;top:-4px;left:-4px;width:10px;height:9px;border-radius:3px;background:#152744}
+.axis{display:flex;justify-content:space-between}
+#pan{width:100%;margin:6px 0}
+#goal{border-top:1px solid var(--line);padding-top:10px;margin-top:10px}
+article{border-left:5px solid var(--tone);overflow-wrap:anywhere}
+.meta{gap:5px;margin:6px 0}.chip{padding:2px 8px;border-radius:6px;background:#eff2f6;font-size:12px;font-weight:500}
+.meta strong{color:var(--tone);font-size:13px;margin-right:auto}
+p{margin:6px 0;white-space:pre-wrap}ul{padding-left:20px;margin:6px 0}
+li+li{margin-top:4px}
+.callout{background:#f3f6fe;padding:10px 12px;border-radius:6px}
+details{border-top:1px solid var(--line);margin-top:10px;padding-top:8px}
+summary{cursor:pointer;color:#405376;font-size:13px;display:list-item}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;font:12px/1.5 monospace}
+#jump{width:100%;margin:5px 0}
+#notice{color:#9d471b}
+@media(max-width:900px){main{grid-template-columns:1fr;padding:10px;gap:0}aside{position:static;max-height:none}}
+</style>
+<header><h1>Proactive support review</h1><strong id="persona"></strong><select id="days" aria-label="Recording"></select><small id="mode"></small></header>
+<main>
+<aside class="panel">
+  <video id="video" controls muted playsinline preload="metadata"></video>
+  <p id="notice" role="status"></p>
+  <div class="bar"><span id="clock"></span>
+    <div class="actions"><button id="back">−10s</button><button id="play">Play</button><button id="forward">+10s</button>
+    <select id="speed" aria-label="Playback speed"><option>1×</option><option>2×</option><option>4×</option><option>8×</option></select></div>
+  </div>
+  <div id="tracks"></div>
+  <div class="axis"><span id="lo"></span><span id="hi"></span></div>
+  <input id="pan" type="range" min="0" max="1000" aria-label="Pan timeline">
+  <div class="bar"><div class="actions"><button id="less">−</button><button id="more">+</button><button id="fit">Fit</button><button id="focus">Focus window</button></div>
+  <small>Drag to scrub · J / K next or previous · Space to play</small></div>
+  <div id="goal"></div>
+</aside>
+<section>
+  <div class="panel">
+    <div class="bar" style="margin-top:0"><select id="filter" aria-label="Filter windows">
+      <option value="highlights">Highlights</option><option value="truth">Ground truth</option><option value="shown">Model raised</option>
+      <option value="observer">Observer flagged</option><option value="abstain">Writer abstained</option>
+      <option value="rejected">Participant rejected</option><option value="failure">Output failures</option><option value="all">All windows</option>
+    </select><div class="actions"><button id="prev">← Previous</button><button id="next">Next →</button></div></div>
+    <select id="jump" aria-label="Go to window"></select>
+    <div class="bar" style="margin-bottom:0"><span id="range" class="time"></span><button id="replay">Replay window</button></div>
+  </div>
+  <div id="cards"></div>
+</section>
+</main>
+<script id="report" type="application/json">__REPORT__</script>
+<script>
+"use strict";
+const report=JSON.parse(document.getElementById('report').textContent);
+const $=id=>document.getElementById(id), video=$('video');
+const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const pretty=x=>String(x??'').replaceAll('_',' ');
+const clock=t=>[Math.floor(t/3600),Math.floor(t/60)%60,Math.floor(t)%60].map(n=>String(n).padStart(2,'0')).join(':');
+const truth=c=>c.reference.decision==='raise', shown=c=>!!c.prediction?.support.length;
+const flagged=c=>c.trace.observer?.need_support==='yes';
+const filters={truth,shown,failure:c=>!!c.prediction?.output_failure,observer:flagged,abstain:c=>c.trace.suggestion?.kind==='abstain',
+  rejected:c=>c.reference.decision==='rejected',all:()=>true,
+  highlights:c=>truth(c)||shown(c)||flagged(c)||c.trace.suggestion?.kind==='abstain'||c.prediction?.output_failure};
+const colors={truth:'#10785d',observer:'#7654ba',shown:'#3567d6',quiet:'#9ba7b7',reject:'#b15b2d'};
+let day, rows, selected, matches, time, min, max, left, width, stopAt=null;
+$('persona').textContent=report.persona;
+$('mode').textContent=report.mode;
+report.days.forEach((d,i)=>$('days').add(new Option(d.day+' · '+d.date,i)));
+
+function interpolate(t,from){
+  const a=day.knots, to=1-from;
+  let l=0,r=a.length-1;
+  if(t<=a[l][from])return a[l][to];
+  if(t>=a[r][from])return a[r][to];
+  while(r-l>1){const i=(l+r)>>1;if(a[i][from]<=t)l=i;else r=i}
+  return a[l][to]+(t-a[l][from])*(a[r][to]-a[l][to])/(a[r][from]-a[l][from]);
+}
+const chip=x=>x ? '<span class="chip">'+esc(pretty(x))+'</span>' : '';
+const badges=xs=>xs.map(chip).join('');
+const line=(label,x)=>x?'<p><b>'+esc(label)+'</b> '+esc(x)+'</p>':'';
+const list=xs=>xs?.length?'<ul>'+xs.map(x=>'<li>'+esc(x)+'</li>').join('')+'</ul>':'';
+const detail=(title,obj)=>'<details><summary>'+esc(title)+'</summary><pre>'+esc(JSON.stringify(obj,null,2))+'</pre></details>';
+const card=(color,name,tags,body,extra='')=>'<article style="--tone:'+color+'"><div class="meta"><strong>'+esc(name)+'</strong>'+badges(tags)+'</div>'+body+extra+'</article>';
+function show(c){
+  selected=c;
+  const ref=c.reference, label=c.label, t=c.trace, o=t.observer, s=t.suggestion, j=t.judge;
+  $('goal').textContent=c.workflow ? c.workflow+' · '+(day.goals[c.workflow]||'') : 'Withheld';
+  $('range').textContent=c.id+' · '+clock(c.start)+' – '+clock(c.end);
+  if(matches.length)$('jump').value=c.id;
+  const position=rows.indexOf(c);
+  $('prev').disabled=!matches.length||position<=rows.indexOf(matches[0]);
+  $('next').disabled=!matches.length||position>=rows.indexOf(matches.at(-1));
+  if(ref.decision==='withheld'){
+    $('cards').innerHTML=card(colors.quiet,'Withheld',[],'This window was excluded from replay.');
+    return;
+  }
+  let human='';
+  const original=detail('Original label and evidence',label);
+  if(truth(c)){
+    const d=ref.delivery;
+    human=card(colors.truth,'Ground truth · Raise',[ref.urgency,...ref.horizon,...ref.dimensions],
+      '<h3>'+esc(label.issue)+'</h3>'+(list(ref.tasks)||'<p>No proposed task approved.</p>')+
+      line('Participant',ref.comment)+line('Delivery',d?.annotator)+
+      badges([d?.proactivity && d.proactivity+' proactivity',d?.wanted_at_s!=null && 'Wanted at '+clock(d.wanted_at_s),
+        ref.root!==c.id && 'Same raising as '+ref.root]),original);
+  } else if(ref.decision==='rejected'){
+    human=card(colors.reject,'Ground truth · Rejected',[ref.reason],line('Participant',ref.comment)+line('Proposed issue',label.issue),original);
+  } else {
+    human=card(colors.quiet,'Ground truth · Unmarked',[],'No support proposed by the labeler.',original);
+  }
+  const outcome=c.prediction.output_failure?'Output failure':shown(c)?'Raised':t.outcome||'Quiet';
+  let body='';
+  if(shown(c)){
+    body='<h3>'+esc(s?.title||'Support offer')+'</h3>'+line('Noticed',s?.noticed)+line('AI can',s?.aiCan)+
+      line('Why',s?.why)+line('Check',s?.check)+'<div class="callout">'+
+      (s?line('',s.copyText):list(c.prediction.support[0].tasks))+'</div>';
+  }
+  if(j) body+=line('Judge',j.evidence)+detail('Judge decision',j);
+  if(c.prediction.output_failure)body+=detail('Failure',t.invalid_output||c.prediction.output_failure);
+  if(!o)body+=detail('UserSense reply',c.prediction);
+  const model=card(shown(c)?colors.shown:colors.quiet,'Model · '+outcome,
+    [s?.fourDDimension&&'4D · '+s.fourDDimension,s?.teachingDepth,s?.kind,s?.targetTool,j?.trigger_type,
+     t.urgency_source==='immediate display'?'immediate display':c.prediction.support[0]?.urgency],body);
+  let observer='';
+  if(o){
+    observer=card(colors.observer,'Observer'+(o.need_support?' · '+(flagged(c)?'Flagged':'Quiet'):''),
+      [t.status,o.kind,o.urgency,o.horizon,...(Array.isArray(o.dimensions)?o.dimensions:[])],
+      line('Issue',o.issue)+list(Array.isArray(o.candidate_tasks)?o.candidate_tasks:[])+line('Intent',o.user_intent)+
+      line('Observed',o.observation)+line('Rationale',o.rationale)+detail('Full observation and frame IDs',{observer:o,frames:t.frames}));
+  }
+  $('cards').innerHTML=human+model+observer;
+}
+function draw(){
+  const lanes=[
+    ['Workflow',c=>c.workflow ? ['#54718e','#839aad','#6d79a5','#458493'][(parseInt(c.workflow.replace(/\D/g,''))||0)%4]:'#424852'],
+    ['Ground truth · green raised, rust rejected',c=>truth(c)?colors.truth:filters.rejected(c)?colors.reject:null],
+    ['Observer · support flagged',c=>flagged(c)?colors.observer:null],
+    ['Model · suggestion raised',c=>shown(c)?colors.shown:null],
+  ];
+  const visible=rows.filter(c=>c.end>left&&c.start<left+width);
+  $('tracks').innerHTML=lanes.map(([name,color],i)=>{
+    let marks='';
+    for(const c of visible){
+      const ink=color(c); if(!ink)continue;
+      const x=(Math.max(c.start,left)-left)/width*100,w=(Math.min(left+width,c.end)-Math.max(left,c.start))/width*100;
+      marks+='<div class="mark" data-id="'+esc(c.id)+'" title="'+esc(c.id+' · '+clock(c.start)+' · '+(c.workflow||'Withheld'))+'" style="left:'+x+'%;width:'+w+'%;background:'+ink+'">'+(!i&&w>10?esc(c.workflow):'')+'</div>';
+    }
+    return '<small>'+name+'</small><div class="lane">'+marks+'</div>';
+  }).join('')+'<div id="needle"></div>';
+  $('lo').textContent=clock(left);$('hi').textContent=clock(left+width);
+  $('pan').hidden=width>=max-min;
+  $('pan').value=1000*(left-min)/(max-min-width||1);
+  needle();
+}
+function needle(){
+  $('clock').textContent=clock(time);
+  $('needle').hidden=time<left||time>left+width;
+  $('needle').style.left=((time-left)/width*100)+'%';
+}
+function zoom(span,center=time){
+  width=Math.min(max-min,Math.max(10,span));
+  left=Math.max(min,Math.min(max-width,center-width/2)); draw();
+}
+function seek(t,c){
+  stopAt=null;
+  time=Math.max(min,Math.min(max,t));
+  if(time<left||time>left+width)zoom(width);
+  video.currentTime=interpolate(time,0);
+  show(c||rows.find(x=>x.end>time)||rows.at(-1));
+  needle();
+}
+function choose(c){
+  if(!c)return;
+  video.pause(); seek(c.start,c);
+}
+function updateFilter(){
+  matches=rows.filter(filters[$('filter').value]);
+  $('jump').replaceChildren();
+  for(const c of matches){
+    const title=c.trace.suggestion?.title||c.trace.observer?.issue||c.label.issue||c.label.llm?.user_intent||c.reference.decision;
+    $('jump').add(new Option(clock(c.start)+' · '+c.id+' · '+title,c.id));
+  }
+  $('cards').hidden=$('replay').hidden=$('range').hidden=!matches.length;
+  if(matches.length) choose(matches[0]);
+  else {
+    video.pause();
+    $('jump').add(new Option('No matching windows',''));
+    $('prev').disabled=$('next').disabled=true;
+  }
+}
+function step(dir){
+  const i=rows.indexOf(selected);
+  const c=dir>0?rows.slice(i+1).find(filters[$('filter').value]):rows.slice(0,i).findLast(filters[$('filter').value]);
+  if(c)choose(c);
+}
+function loadDay(){
+  video.pause(); day=report.days[+$('days').value];rows=day.cards;
+  min=rows[0].start;max=Math.max(min+0.001,rows.at(-1).end);time=min;
+  $('notice').textContent='';
+  video.src=day.video;video.playbackRate=parseFloat($('speed').value);
+  zoom(max-min);$('filter').value=rows.some(filters.highlights)?'highlights':'all';
+  updateFilter();
+}
+video.onerror=()=>{$('notice').textContent='Video unavailable. Open the local report with the original recording accessible in an H.264 browser.'};
+video.onplay=()=>{$('play').textContent='Pause'};
+video.onpause=()=>{$('play').textContent='Play'};
+video.ontimeupdate=()=>{
+  if(video.seeking)return;
+  time=interpolate(video.currentTime,1);
+  if(stopAt!==null&&time>=stopAt){
+    video.pause();seek(Math.max(selected.start,stopAt-0.01),selected);return;
+  }
+  if(time>max+0.001){video.pause();seek(max,rows.at(-1));return}
+  if(time<min-0.001&&day.knots[0][0]<=min){seek(min,rows[0]);return}
+  if(time<left||time>left+width)zoom(width);
+  if(time>=min&&time<max&&(time<selected.start-0.001||time>=selected.end)){
+    const current=rows.find(c=>c.end>time&&c.start<=time);
+    if(current)show(current);
+  }
+  needle();
+};
+function play(){if(video.paused)video.play().catch(()=>{});else video.pause()}
+$('play').onclick=play;
+$('replay').onclick=()=>{choose(selected);stopAt=selected.end;play()};
+$('back').onclick=()=>seek(time-10);$('forward').onclick=()=>seek(time+10);
+$('speed').onchange=()=>{video.playbackRate=parseFloat($('speed').value)};
+$('jump').onchange=()=>choose(rows.find(c=>c.id===$('jump').value));
+$('filter').onchange=updateFilter;$('days').onchange=loadDay;
+$('prev').onclick=()=>step(-1);$('next').onclick=()=>step(1);
+$('more').onclick=()=>zoom(width/2);$('less').onclick=()=>zoom(width*2);
+$('fit').onclick=()=>zoom(max-min);
+$('focus').onclick=()=>zoom(Math.max(60,(selected.end-selected.start)*2),(selected.start+selected.end)/2);
+$('pan').oninput=()=>{left=min+(max-min-width)*$('pan').value/1000;draw()};
+const tracks=$('tracks');
+function scrub(e){
+  const rect=tracks.getBoundingClientRect();
+  seek(left+width*(e.clientX-rect.left)/rect.width);
+}
+tracks.onpointerdown=e=>{
+  video.pause();tracks.setPointerCapture(e.pointerId);
+  if(!matches.length){$('filter').value='all';updateFilter()}
+  if(e.target.dataset.id)choose(rows.find(c=>c.id===e.target.dataset.id));
+  else scrub(e);
+};
+tracks.onpointermove=e=>{if(tracks.hasPointerCapture(e.pointerId))scrub(e)};
+document.onkeydown=e=>{
+  if(e.target.matches('input,select,video')||e.ctrlKey||e.metaKey||e.altKey)return;
+  const run={j:()=>step(1),k:()=>step(-1),' ':play,'+':()=>zoom(width/2),'-':()=>zoom(width*2),'0':()=>zoom(max-min)}[e.key];
+  if(run){e.preventDefault();run()}
+};
+loadDay();
+</script>
+</html>

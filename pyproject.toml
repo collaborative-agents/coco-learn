@@ -39,6 +39,11 @@ members = [
 ]
 
 [dependency-groups]
+eval = [
+    "imageio-ffmpeg>=0.6",
+    "pyarrow>=18",
+    "zstandard>=0.23",
+]
 dev = [
     "pre-commit>=3.6.0",
     "pytest>=7.4.0",

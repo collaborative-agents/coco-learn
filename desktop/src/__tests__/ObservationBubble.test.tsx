@@ -66,6 +66,56 @@ describe('ObservationBubble 4D suggestion pages', () => {
   });
 });
 
+describe('ObservationBubble learning connections', () => {
+  it('shows the AI-literacy connection before the action', () => {
+    const why = "That's Diligence in practice: keeping approval with you gives you control over messages sent in your name.";
+    render(<ObservationBubble bubble={{
+      status: 'observing', phrase: 'Review sending permissions', fadingOut: false,
+      scenario: 'ai_upskilling', suggestion: {
+        kind: 'content', title: 'Choosing how messages get sent',
+        body: 'You could keep draft-only mode until you have reviewed a few messages.',
+        copyText: 'Keep draft-only mode.', fourDDimension: 'diligence',
+        noticed: 'Your assistant is asking whether it can send automatically.',
+        check: 'Choose which messages require your approval.', why,
+      },
+    }} />);
+    expect(screen.getByText('Diligence')).toBeInTheDocument();
+    expect(screen.getByText(why)).toBeInTheDocument();
+    expect(screen.queryByText(/You could keep draft-only/)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Show me how →' }));
+    expect(screen.getByText(/You could keep draft-only/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '← Why' }));
+    expect(screen.getByText(why)).toBeInTheDocument();
+  });
+
+  it.each([
+    ['delegation', 'Delegation'], ['description', 'Description'],
+    ['discernment', 'Discernment'], ['diligence', 'Diligence'],
+  ] as const)('respects the selected %s competency in the fallback overview', (dimension, label) => {
+    render(<ObservationBubble bubble={{
+      status: 'observing', phrase: 'A useful check', fadingOut: false,
+      scenario: 'ai_upskilling', suggestion: {
+        kind: 'content', title: 'A useful check', body: 'Compare the result with your requirements.',
+        copyText: 'Compare the result.', fourDDimension: dimension,
+      },
+    }} />);
+    expect(screen.getByText(label)).toBeInTheDocument();
+  });
+
+  it('keeps the learning connection when the observation summary is absent', () => {
+    const why = 'Description connects the requested tone to the audience the draft needs to reach.';
+    render(<ObservationBubble bubble={{
+      status: 'observing', phrase: 'Clarify the audience', fadingOut: false,
+      scenario: 'ai_upskilling', suggestion: {
+        kind: 'delegate', title: 'Clarify the audience', prompt: 'Stage: ...\nTask: ...\nRules: ...',
+        copyText: 'Stage: ...', fourDDimension: 'description', why,
+      },
+    }} />);
+    expect(screen.getByText('Description')).toBeInTheDocument();
+    expect(screen.getByText(why)).toBeInTheDocument();
+  });
+});
+
 describe('ObservationBubble controls', () => {
   afterEach(() => {
     delete (window as any).electron;

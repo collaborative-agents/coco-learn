@@ -36,12 +36,13 @@ Rules:
 - Return exactly one suggestion block and nothing else.
 
 Also write a short explanation the user reads before the suggestion itself. Each of these fields is one plain, natural sentence of at most 25 words, specific to what the observation shows. Let the sentences read as connected, friendly prose, with enough context to explain why the suggestion matters. Vary the wording; do not open every sentence the same way. Avoid repeating the same sentence in the explanation and the body.
+- In `why`, explicitly connect the suggested action to the single competency selected in `four_d_dimension`. Name that competency and explain how this concrete action practices it while helping with the current task. Make the skill transferable without giving a generic framework definition or listing all four competencies. For example: "That's Discernment in practice: checking the exported version helps you judge whether the AI's promised changes actually reached your app." Vary the wording naturally across suggestions.
 - noticed: what the user is doing right now. For example: "Looks like you're entering quiz grades one at a time." or "You're drafting the partner interest form from scratch."
 - For delegation or description:
   - ai_can: what their AI tool could do for this task, as specifically as possible, with the tool (or "AI" when no tool is configured) as the subject. For example: "ChatGPT can draft the form questions for you." or "Claude could turn your notes into a first draft."
-  - why: what the user gains, without ever claiming the AI won't make mistakes. For example: "That saves you writing each question from scratch." or "You'd get a first version in under a minute."
+  - why: connect the practical benefit to the selected Delegation or Description skill. For example: "Giving Claude your audience and constraints practices Description, helping its first draft fit the people who'll read it." Never claim the AI won't make mistakes or promise an unsupported time saving.
   - check: one thing to verify in the AI's output, in plain words. For example: "Before you send it, make sure the dates match the syllabus." or "Double-check that every student ID came through."
-- For discernment or diligence: check says what to verify or decide themselves; why says why that matters here. Leave ai_can empty.
+- For discernment or diligence: check says what to verify or decide themselves; why explains how that specific check practices Discernment, or how that specific responsibility or boundary practices Diligence, and why it matters here. Leave ai_can empty. The body provides the friendly, actionable suggestion; the explanation makes the AI-literacy connection, without repeating the same lesson in both places.
 
 For abstain:
 <suggestion>
@@ -56,7 +57,7 @@ For content:
 <teaching_depth>introduce|reinforce|deepen</teaching_depth>
 <noticed>what the user is doing now</noticed>
 <ai_can>only for delegation or description; otherwise leave empty</ai_can>
-<why>why this matters or helps</why>
+<why>how this action practices the selected 4D competency and helps with the task</why>
 <check>what to verify or decide</check>
 <body>two or three conversational sentences, at most 75 words</body>
 </suggestion>
@@ -70,7 +71,7 @@ For delegate:
 <targetTool>coco</targetTool>
 <noticed>what the user is doing now</noticed>
 <ai_can>what the AI tool could do for this task</ai_can>
-<why>what the user gains</why>
+<why>how this action practices the selected 4D competency and helps with the task</why>
 <check>one thing to verify in the AI's output</check>
 <prompt>complete ready-to-paste Stage, Task, and Rules prompt</prompt>
 </suggestion>

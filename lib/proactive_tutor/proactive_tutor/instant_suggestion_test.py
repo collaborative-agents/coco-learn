@@ -87,14 +87,14 @@ def test_parser_reads_the_explanation_fields() -> None:
         "<four_d_dimension>delegation</four_d_dimension>"
         "<noticed>Looks like you're entering grades one by one.</noticed>"
         "<ai_can>Claude can format your sheet for Canvas.</ai_can>"
-        "<why>It saves twenty minutes.</why>"
+        "<why>Delegation means handing the formatting to AI while you review the grades.</why>"
         "<check>Spot-check three rows.</check>"
         "<prompt>Stage: ...\nTask: ...\nRules: ...</prompt></suggestion>"
     )
 
     assert parsed["noticed"] == "Looks like you're entering grades one by one."
     assert parsed["aiCan"] == "Claude can format your sheet for Canvas."
-    assert parsed["why"] == "It saves twenty minutes."
+    assert parsed["why"] == "Delegation means handing the formatting to AI while you review the grades."
     assert parsed["check"] == "Spot-check three rows."
 
 

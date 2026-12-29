@@ -6,11 +6,14 @@ import asyncio
 import gc
 import logging
 import os
+import subprocess
 import sys
+import tempfile
 import time
 from collections import deque
 from collections.abc import Iterable
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass
 from typing import Any, Literal
 
 import mss
@@ -40,6 +43,13 @@ class Update(BaseModel):
     content_type: Literal["input_text", "input_image"] = Field(
         ..., description="The type of the update"
     )
+
+
+@dataclass(frozen=True)
+class _CapturedFrame:
+    width: int
+    height: int
+    rgb: bytes
 
 
 ###############################################################################
@@ -210,6 +220,8 @@ class Screen(Observer):
 
         # state shared with worker
         self._frames: dict[int, Any] = {}
+        self._frame_captured_at: dict[int, float] = {}
+        self._capture_failures: set[int] = set()
         self._frame_lock = asyncio.Lock()
 
         self._history: deque[str] = deque(maxlen=max(0, history_k))
@@ -433,11 +445,15 @@ class Screen(Observer):
         draw_box: bool = True,
         target_dir: str | None = None,
         coordinate_size: tuple[float, float] | None = None,
+        captured_at: float | None = None,
     ) -> tuple[str, str]:
         # print(f"[SAVE FRAME] saving frame for tag: {tag}")
-        ts = f"{time.time():.5f}"
+        ts = f"{captured_at if captured_at is not None else time.time():.5f}"
         save_dir = target_dir if target_dir is not None else self.screens_dir
-        path = os.path.join(save_dir, f"{ts}_{tag}.jpg")
+        # Keep capture time as the sortable prefix without overwriting multiple
+        # actions that use the same buffered frame.
+        unique = f"_save{time.time_ns()}" if captured_at is not None else ""
+        path = os.path.join(save_dir, f"{ts}{unique}_{tag}.jpg")
         image = Image.frombytes("RGB", (frame.width, frame.height), frame.rgb)
 
         # Draw the cursor box at original coordinates before any resize
@@ -514,6 +530,7 @@ class Screen(Observer):
                 if frame is not None:
                     del frame
             self._frames.clear()
+            self._frame_captured_at.clear()
 
         # Force garbage collection
         await self._run_in_thread(gc.collect)
@@ -527,50 +544,66 @@ class Screen(Observer):
         return _is_app_visible(self._guard) if self._guard else False
 
     # ─────────────────────────────── inspect current frame screenshot
-    async def _inspect(self) -> tuple[str, str]:
-        """Capture the best available current screen and return its path.
+    @staticmethod
+    def _grab_frame(capture, monitor: dict):
+        if not _IS_MACOS:
+            return capture.grab(monitor)
 
-        A prompt can arrive before the first click or scroll establishes an
-        active monitor. In that case, prefer the monitor under the cursor and
-        then fall back to any captured frame. If the capture loop has not
-        produced a frame yet, return an empty result so callers can continue
-        without screen context.
-        """
-        async with self._frame_lock:
-            idx = self._last_active_click_monitor_idx
-            bf = self._frames.get(idx) if idx is not None else None
+        # CGWindowListCreateImage can block inside ScreenCaptureKit on recent
+        # macOS releases. A Python timeout cannot stop that native thread.
+        # Isolate acquisition in the OS screenshot utility: subprocess.run
+        # kills and reaps the child on timeout, allowing the next capture to run.
+        region = ",".join(
+            str(int(monitor[key])) for key in ("left", "top", "width", "height")
+        )
+        with tempfile.TemporaryDirectory(prefix="coco-screen-") as directory:
+            path = os.path.join(directory, "capture.png")
+            subprocess.run(
+                ["/usr/sbin/screencapture", "-x", f"-R{region}", "-t", "png", path],
+                check=True,
+                capture_output=True,
+                timeout=3.0,
+            )
+            with Image.open(path) as image:
+                rgb = image.convert("RGB")
+                return _CapturedFrame(rgb.width, rgb.height, rgb.tobytes())
 
-            if bf is None and self._mons:
+    @staticmethod
+    def _capture_current_frame(preferred_monitor: int | None):
+        """Create, use and close the native capture context on one thread."""
+        with mss.mss() as capture:
+            monitors = capture.monitors[Screen._MON_START :]
+            if not monitors:
+                raise RuntimeError("No active display is available")
+            idx = preferred_monitor
+            if idx is None or not 1 <= idx <= len(monitors):
                 try:
-                    x, y = mouse.Controller().position
-                    idx = self._mon_for(x, y, self._mons)
-                    bf = self._frames.get(idx)
-                except Exception as exc:
-                    logging.getLogger("Screen").debug(
-                        "Could not determine the monitor under the cursor: %s", exc
-                    )
+                    idx = Screen._mon_for(*mouse.Controller().position, monitors)
+                except Exception:
+                    idx = None
+            # Record acquisition time, never the later JPEG save time.
+            captured_at = time.time()
+            return Screen._grab_frame(capture, monitors[(idx or 1) - 1]), captured_at
 
-            if bf is None:
-                available = next(
-                    (
-                        (monitor_idx, frame)
-                        for monitor_idx, frame in self._frames.items()
-                        if frame is not None
-                    ),
-                    None,
-                )
-                if available is not None:
-                    idx, bf = available
-
-            if bf is None:
-                logging.getLogger("Screen").debug(
-                    "No captured frame is available for inspection yet."
-                )
-                return "", ""
-
-            path, ts = await self._save_frame(bf, 0, 0, "inspect", draw_box=False)
-            print(f"[INSPECT] saved current frame to: {path} at {ts}")
-            return path, ts
+    async def _inspect(self) -> tuple[str, str]:
+        """Acquire a new frame; never relabel a cached frame as current."""
+        try:
+            frame, captured_at = await asyncio.wait_for(
+                asyncio.to_thread(
+                    self._capture_current_frame, self._last_active_click_monitor_idx
+                ),
+                timeout=5.0,
+            )
+        except Exception as exc:
+            logging.getLogger("sensing.screen.capture").warning(
+                "Fresh inspection capture failed; omitting screen context: %r", exc
+            )
+            return "", ""
+        path, ts = await self._save_frame(
+            frame, 0, 0, "inspect", draw_box=False, captured_at=captured_at
+        )
+        print(f"[INSPECT] saved current frame to: {path} at {ts}")
+        return path, ts
 
     async def capture_for_hotkey(self) -> tuple[str, str]:
         """Capture the monitor currently under the cursor and save to hotkey dir.
@@ -582,29 +615,25 @@ class Screen(Observer):
         Returns ``(image_path, timestamp)`` on success, ``("", "")`` on failure.
         """
         self._note_user_activity()
-        # Get cursor position synchronously — mouse.Controller().position is fast.
-        x, y = mouse.Controller().position
-
-        async with self._frame_lock:
-            if self._mons:
-                idx = self._mon_for(x, y, self._mons)
-            elif self._last_active_click_monitor_idx is not None:
-                idx = self._last_active_click_monitor_idx
-            else:
-                return "", ""
-
-            frame = self._frames.get(idx)
-            if frame is None:
-                return "", ""
-
-            path, ts = await self._save_frame(
-                frame,
-                0,
-                0,
-                "hotkey",
-                draw_box=False,
-                target_dir=self._hotkey_dir,
+        try:
+            frame, captured_at = await asyncio.wait_for(
+                asyncio.to_thread(self._capture_current_frame, None), timeout=5.0
             )
+        except Exception as exc:
+            logging.getLogger("sensing.screen.capture").warning(
+                "Fresh hotkey capture failed; omitting screen context: %r", exc
+            )
+            return "", ""
+
+        path, ts = await self._save_frame(
+            frame,
+            0,
+            0,
+            "hotkey",
+            draw_box=False,
+            target_dir=self._hotkey_dir,
+            captured_at=captured_at,
+        )
 
         print(f"[HOTKEY CAPTURE] saved to: {path} at {ts}")
 
@@ -713,13 +742,12 @@ class Screen(Observer):
                     return
                 mon = mons[ev["mon"] - 1]
                 try:
-                    aft = await self._run_in_thread(sct.grab, mon)
+                    after_captured_at = time.time()
+                    aft = await self._run_in_thread(self._grab_frame, sct, mon)
                 except Exception as e:
-                    # print(f"[FLUSH] [{ev['eid']}] failed to capture after frame: {e}")
-                    if self.debug:
-                        logging.getLogger("Screen").error(
-                            f"Failed to capture after frame: {e}"
-                        )
+                    logging.getLogger("sensing.screen.capture").warning(
+                        "Failed to capture action after frame: %r", e
+                    )
                     self._pending_event = None
                     return
 
@@ -735,6 +763,7 @@ class Screen(Observer):
                     ev["position"][1],
                     f"{step}_before",
                     coordinate_size=(mon["width"], mon["height"]),
+                    captured_at=ev["before_captured_at"],
                 )
                 aft_path, _ = await self._save_frame(
                     aft,
@@ -742,6 +771,7 @@ class Screen(Observer):
                     ev["position"][1],
                     f"{step}_after",
                     coordinate_size=(mon["width"], mon["height"]),
+                    captured_at=after_captured_at,
                 )
                 await self._process_and_emit(bef_path, aft_path, ev["type"], ev)
 
@@ -775,6 +805,12 @@ class Screen(Observer):
                     Update(content=step, content_type="input_text")
                 )
 
+                async with self._frame_lock:
+                    frame = self._frames.get(idx)
+                    captured_at = self._frame_captured_at.get(idx)
+                if frame is None or captured_at is None:
+                    return
+
                 async with self._key_activity_lock:
                     current_time = time.time()
 
@@ -788,11 +824,12 @@ class Screen(Observer):
                         self._key_activity_start = current_time
                         self._key_screenshots = []
                         screenshot_path, _ = await self._save_frame(
-                            self._frames[idx],
+                            frame,
                             x,
                             y,
                             f"{step}_first",
                             coordinate_size=(mon["width"], mon["height"]),
+                            captured_at=captured_at,
                         )
                         self._key_screenshots.append(screenshot_path)
                         log.info(
@@ -801,11 +838,12 @@ class Screen(Observer):
                     else:
                         # Continue existing session - save intermediate screenshot
                         screenshot_path, _ = await self._save_frame(
-                            self._frames[idx],
+                            frame,
                             x,
                             y,
                             f"{step}_intermediate",
                             coordinate_size=(mon["width"], mon["height"]),
+                            captured_at=captured_at,
                         )
                         self._key_screenshots.append(screenshot_path)
                         log.info(
@@ -852,7 +890,7 @@ class Screen(Observer):
                     return
 
                 async with self._frame_lock:
-                    bf = self._frames[idx]
+                    bf = self._frames.get(idx)
                     if bf is None:
                         return
                     self._pending_event = {
@@ -860,6 +898,7 @@ class Screen(Observer):
                         "position": (x, y),
                         "mon": idx,
                         "before": bf,
+                        "before_captured_at": self._frame_captured_at[idx],
                         "scroll": (dx, dy),
                         "eid": eid,
                     }
@@ -895,7 +934,7 @@ class Screen(Observer):
                     return
 
                 async with self._frame_lock:
-                    bf = self._frames[idx]
+                    bf = self._frames.get(idx)
                     if bf is None:
                         return
                     self._pending_event = {
@@ -903,6 +942,7 @@ class Screen(Observer):
                         "position": (x, y),
                         "mon": idx,
                         "before": bf,
+                        "before_captured_at": self._frame_captured_at[idx],
                         "eid": eid,
                     }
 
@@ -938,6 +978,7 @@ class Screen(Observer):
                             self._debounce_handle = None
                         async with self._frame_lock:
                             self._frames.clear()
+                            self._frame_captured_at.clear()
                     was_sensing_paused = True
                     await asyncio.sleep(1.0)
                     continue
@@ -957,6 +998,7 @@ class Screen(Observer):
                         async with self._frame_lock:
                             mons[:] = fresh
                             self._frames.clear()
+                            self._frame_captured_at.clear()
                 was_sensing_paused = False
                 if not mons:
                     await asyncio.sleep(1.0)
@@ -970,16 +1012,29 @@ class Screen(Observer):
 
                     # Capture new frame using custom thread pool
                     try:
-                        frame = await self._run_in_thread(sct.grab, m)
+                        captured_at = time.time()
+                        frame = await self._run_in_thread(self._grab_frame, sct, m)
                     except Exception as e:
-                        if self.debug:
-                            logging.getLogger("Screen").error(
-                                f"Failed to capture frame: {e}"
+                        async with self._frame_lock:
+                            self._frames.pop(idx, None)
+                            self._frame_captured_at.pop(idx, None)
+                        if idx not in self._capture_failures:
+                            self._capture_failures.add(idx)
+                            logging.getLogger("sensing.screen.capture").warning(
+                                "Capture failed on monitor %s; discarded cached frame: %r",
+                                idx,
+                                e,
                             )
                         continue
 
                     async with self._frame_lock:
                         self._frames[idx] = frame
+                        self._frame_captured_at[idx] = captured_at
+                    if idx in self._capture_failures:
+                        self._capture_failures.remove(idx)
+                        logging.getLogger("sensing.screen.capture").warning(
+                            "Screen capture recovered on monitor %s", idx
+                        )
 
                     # Explicitly delete old frame to free memory
                     if old_frame is not None:

@@ -89,7 +89,6 @@ def create_pi_router(get_tutor: Callable[[], TutorSystem | None]) -> APIRouter:
             "profile": "\n\n".join(
                 [
                     tutor._user_name_context_block(),
-                    tutor._ai_tools_context_block(),
                     tutor._curriculum_context_block(),
                     f"Current task: {tutor.problem_statement}",
                     f"User memory: {tutor.memory}",

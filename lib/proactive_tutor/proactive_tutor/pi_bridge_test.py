@@ -31,7 +31,7 @@ def bridge(monkeypatch):
         conversation_history=["Earlier suggestion"],
         _chat_messages=[],
         _user_name_context_block=lambda: "User",
-        _ai_tools_context_block=lambda: "Tools",
+        _ai_tools_context_block=lambda: "<ai_tools_context>Legacy selection</ai_tools_context>",
         _curriculum_context_block=lambda: "Curriculum",
     )
     app = FastAPI()
@@ -50,6 +50,11 @@ def test_bridge_requires_desktop_token(bridge):
     )
     response = client.get("/agent/context", headers={"Authorization": "Bearer secret"})
     assert response.json()["tools"][0]["function"]["name"] == "observe_screen"
+    profile = response.json()["profile"]
+    assert "ai_tools_context" not in profile
+    assert "Legacy selection" not in profile
+    assert "User" in profile
+    assert "Curriculum" in profile
 
 
 def test_bridge_uses_existing_tools_and_records_turn_for_other_coco_flows(bridge):

@@ -1,13 +1,13 @@
 """
 Stateless instant-suggestion generator.
 
-Given a single observation (plus optional task label and the user's AI tools),
+Given a single observation (plus optional task label and user context),
 produce a ready-to-use suggestion that the desktop UI can reveal immediately
 when the user clicks "Help me with this".
 
 Two kinds of suggestion are produced (decided by the LLM):
   - ``content``  : a finished artifact (email, Slack message, …) to copy.
-  - ``delegate`` : a ready-to-paste prompt plus the target tool to hand it to.
+  - ``delegate`` : a complete task prompt the user can run with Coco.
 """
 
 from __future__ import annotations
@@ -17,10 +17,6 @@ from pathlib import Path
 
 from external_api.types import LLMCallMetrics
 from proactive_tutor.agents.tutor import TutorAgent
-from proactive_tutor.ai_tool_capabilities import (
-    format_tool_names,
-    get_capabilities_for_tools,
-)
 
 
 def _load_instant_system_prompt(scenario: str) -> str:
@@ -49,30 +45,9 @@ def _optional_text(value: object) -> str | None:
     return text or None
 
 
-def _ai_tools_context_block(ai_tools: list[str]) -> str:
-    """Build an <ai_tools_context> block, or "" when no tools are configured.
-
-    Mirrors TutorSystem._ai_tools_context_block so the prompt sees the same
-    format whether the suggestion is generated pre-session or in-session.
-    """
-    if not ai_tools:
-        return ""
-    capability_text = get_capabilities_for_tools(ai_tools)
-    if not capability_text:
-        return ""
-    tool_list = format_tool_names(ai_tools)
-    return (
-        "<ai_tools_context>\n"
-        f"The user has access to the following AI tool(s): {tool_list}\n\n"
-        f"{capability_text}\n"
-        "</ai_tools_context>"
-    )
-
-
 def _build_user_prompt(
     observation: str,
     task_label: str | None,
-    ai_tools: list[str],
     memory: str = "",
     has_screenshots: bool = False,
     curriculum_state: dict | None = None,
@@ -103,9 +78,6 @@ def _build_user_prompt(
             "this message. Use them as the primary visual context.\n"
             "</screenshots>"
         )
-    tools_block = _ai_tools_context_block(ai_tools)
-    if tools_block:
-        parts.append(tools_block)
     return "\n\n".join(parts)
 
 
@@ -197,7 +169,7 @@ def _parse_instant_suggestion(raw: str) -> dict:
         if not prompt:
             raise ValueError("delegate suggestion missing <prompt>")
         if not target_tool:
-            target_tool = "chatgpt"
+            target_tool = "coco"
         copy_text = prompt
     else:  # content
         if not body:
@@ -252,11 +224,12 @@ def generate_instant_suggestion_with_metrics(
 
     The ``ai_upskilling`` scenario uses a 4D-specific coaching prompt; other
     scenarios retain the ready-to-use everyday assistance prompt.
+    ``ai_tools`` is accepted for compatibility with existing callers; saved
+    tool selections do not constrain proactive suggestions.
     """
     user_prompt = _build_user_prompt(
         observation,
         task_label,
-        ai_tools or [],
         memory=memory,
         has_screenshots=bool(image_paths),
         curriculum_state=curriculum_state,

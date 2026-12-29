@@ -163,6 +163,7 @@ class TrainingRecorder:
             "struggle_category": getattr(judgment, "struggle_category", None),
             "evidence": getattr(judgment, "evidence", ""),
             "should_intervene": getattr(judgment, "should_intervene", None),
+            "opportunity_action": getattr(judgment, "opportunity_action", ""),
             "trigger_type": getattr(judgment, "trigger_type", None),
             "teaching_depth": getattr(judgment, "teaching_depth", None),
             "timing": timing,

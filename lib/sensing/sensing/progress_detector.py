@@ -1,24 +1,12 @@
-"""Progress / struggle detection for the sensing module.
+"""Judge current opportunities for useful AI-literacy support.
 
-Complements the existing pause detection (mechanical: no input activity) with
-a *semantic* check on whether the user is making meaningful progress on their
-stated task. Even a fully-engaged on-task user can be stuck — repeating the
-same failing command, going in circles between the same files, or staring at
-the same error. When sustained struggle is detected, we publish a
-``pause_detected`` event with ``trigger_reason="struggle"`` so TutorAgentNode
-can forward it to the tutor server as a proactive nudge — re-using the pause
-channel keeps the MVP small; a dedicated channel can be split out later once
-we have data.
+AI Upskilling can coach productive work without a chat session or framework
+introduction. Fresh visual evidence and a concrete next action are required;
+the accepted observation is preserved through delivery. Other scenarios retain
+legacy tutoring behavior.
 
-Design (see conversation / plan doc for context):
-    • One timing rule: a check runs only after a full interval (the user's
-      struggle time) with no interaction. Interactions are the session start,
-      user chat messages, finished tutor replies, shown suggestions, and the
-      Judge's own nudges; each one pushes the next check out by the interval.
-    • Each tick: observer history + problem statement + conversation → judge LLM.
-    • K consecutive struggle judgments trigger a nudge (default K=1).
-    • A nudge is dropped if an interaction happened while the tick was running.
-    • Logs every judgment for later calibration.
+Checks wait a full configured interval after chat activity or a shown nudge.
+A decision is discarded if conversation activity changes while it is built.
 """
 
 from __future__ import annotations
@@ -170,7 +158,8 @@ class ProgressJudgment:
     task (typing, navigating intentionally, researching). ``False`` means they
     look stuck — repeating the same actions, going in circles, or staring at an
     error — even if they are nominally on-task. ``should_intervene`` is a
-    stricter signal that the struggle is sustained enough to warrant a nudge.
+    separate signal that a useful intervention is warranted, including during
+    successful work.
     """
 
     making_progress: bool = True
@@ -178,6 +167,7 @@ class ProgressJudgment:
     struggle_category: str = "none"
     evidence: str = ""
     should_intervene: bool = False
+    opportunity_action: str = ""
     trigger_type: str = "struggle"  # "struggle" | "inefficiency" | "blind_acceptance"
     # | "framework_introduction" | "teaching_moment"
     # | "discernment_opportunity"
@@ -223,6 +213,11 @@ class ProgressJudgment:
             struggle_category=str(obj.get("struggle_category", "none")),
             evidence=str(obj.get("evidence", "")),
             should_intervene=bool(obj.get("should_intervene", False)),
+            opportunity_action=(
+                obj["opportunity_action"].strip()
+                if isinstance(obj.get("opportunity_action"), str)
+                else ""
+            ),
             trigger_type=str(obj.get("trigger_type", "struggle")),
             teaching_depth=str(obj.get("teaching_depth", "not_applicable")),
             raw=raw,
@@ -232,6 +227,17 @@ class ProgressJudgment:
 # ---------------------------------------------------------------------------
 # ProgressDetector
 # ---------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class ObservationContext:
+    """The exact evidence used by a Judge decision, retained through delivery."""
+
+    observation: str
+    text: str
+    observation_id: str | None
+    image_paths: tuple[str, ...]
+    metrics: dict | None
 
 
 @dataclass
@@ -360,7 +366,7 @@ class ProgressDetector:
                 return
 
     def _interacted_since(self, ts: float) -> bool:
-        return self._last_interaction_ts > ts
+        return self._last_interaction_ts >= ts
 
     def update_config(self, **kwargs) -> None:
         """Update config fields in place (e.g. from a /session request)."""
@@ -430,16 +436,15 @@ class ProgressDetector:
             f"(consecutive_struggle={self._consecutive_struggle})"
         )
 
-        # 1. Match the monorepo flow: the Judge only runs for an active tutor
-        # session, where a problem statement and conversation context exist.
-        # Pre-session invitations are emitted by the observer instead.
+        # Conversation and curriculum personalize opportunities; AI Upskilling
+        # can judge the current work without a registered Coco session.
         (
             problem_statement,
             conversation_history,
             curriculum_state,
             competency_counts,
         ) = await self._get_context()
-        if not problem_statement:
+        if not problem_statement and self._scenario != "ai_upskilling":
             logger.info(
                 "ProgressDetector: skipping tick — no problem statement available from tutor /context"
             )
@@ -449,7 +454,7 @@ class ProgressDetector:
         recent_obs = self._ai_processor.recent_observations(
             self._config.max_observations_in_prompt
         )
-        if not recent_obs:
+        if not recent_obs and self._scenario != "ai_upskilling":
             logger.info(
                 "ProgressDetector: skipping tick — no observer reports in history yet"
             )
@@ -461,21 +466,36 @@ class ProgressDetector:
         #    we fall back to history-only if the screenshot or observer fails.
         fresh_obs: str = ""
         fresh_observation_id: str | None = None
+        observation_context: ObservationContext | None = None
         try:
             image_path, timestamp = await self._screen._inspect()
             if image_path:
-                self._ai_processor._add_snapshot(image_path, timestamp)
-                fresh_obs, _, _ = await self._ai_processor._handle_observation(
-                    type="progress_check"
+                fresh_obs, fresh_text, fresh_metrics = await self._ai_processor._handle_observation(
+                    type="progress_check", image_path=image_path, timestamp=timestamp,
                 )
                 # The observer stamps each call with an id; grab the fresh one so
                 # the decision row can point back at the observation it anchored on.
                 fresh_observation_id = getattr(
                     self._ai_processor, "_last_observation_id", None
                 )
+                observation_context = ObservationContext(
+                    observation=fresh_obs,
+                    text=fresh_text,
+                    observation_id=fresh_observation_id,
+                    image_paths=tuple(getattr(self._ai_processor, "_last_observation_image_paths", [])),
+                    metrics=fresh_metrics,
+                )
                 logger.debug("ProgressDetector: fresh observation captured for tick")
         except Exception as e:
             logger.debug(f"ProgressDetector: could not capture fresh observation: {e}")
+
+        if self._scenario == "ai_upskilling":
+            if observation_context is None or not fresh_obs.strip() or not observation_context.image_paths:
+                logger.info("ProgressDetector: no fresh evidence for an opportunity")
+                return
+            from sensing.segment_processor import _extract_task_label
+
+            problem_statement = _extract_task_label(fresh_obs) or "Current work visible on screen"
 
         # observation_ids for the rolling history window the judge will see.
         history_observation_ids = [
@@ -512,6 +532,7 @@ class ProgressDetector:
             image_path="",
             timestamp=None,
             decision_id=decision_id,
+            observation_context=observation_context,
         )
 
     # ------------------------------------------------------------------
@@ -528,6 +549,8 @@ class ProgressDetector:
             data = resp.json()
             problem = str(data.get("problem_statement", "")).strip()
             conv = data.get("conversation_history", []) or []
+            if self._scenario == "ai_upskilling" and not getattr(self._ai_processor, "_session_active", False):
+                problem, conv = "", []
             curriculum_state = data.get("curriculum_state", {}) or {}
             competency_counts = data.get("competency_counts", {}) or {}
             return problem, conv, curriculum_state, competency_counts
@@ -550,8 +573,7 @@ class ProgressDetector:
         lines.append(f"<problem_statement>\n{problem_statement}\n</problem_statement>")
         lines.append("")
 
-        # Curriculum state — tells the worker-upskilling judge what 4D concepts
-        # have already been taught (framework_introduction only fires once, etc.).
+        # Curriculum calibrates depth; it never makes an opportunity eligible.
         # Only the ai_upskilling scenario uses the 4D curriculum; student_learning
         # and everyday_support judges have no curriculum logic.
         if self._scenario == "ai_upskilling":
@@ -625,6 +647,7 @@ class ProgressDetector:
                 }.get(nudge["outcome"], "no outcome reported")
                 nudge_lines.append(
                     f"t-{age:.0f}s  trigger_type={nudge['trigger_type']}  {outcome}"
+                    + (f"  action={nudge['opportunity_action']}" if nudge.get("opportunity_action") else "")
                 )
             lines.append(
                 "<recent_nudges>\n" + "\n".join(nudge_lines) + "\n</recent_nudges>"
@@ -672,6 +695,7 @@ class ProgressDetector:
         image_path: str,
         timestamp: str | None,
         decision_id: str | None = None,
+        observation_context: ObservationContext | None = None,
     ) -> None:
         # The judge reasons over an observation-history window, so it is
         # already temporally aware — a single should_intervene=True verdict
@@ -684,6 +708,16 @@ class ProgressDetector:
                     f"(was {self._consecutive_struggle}, making_progress={judgment.making_progress})"
                 )
             self._consecutive_struggle = 0
+            return
+
+        if self._scenario == "ai_upskilling" and (
+            not judgment.evidence.strip()
+            or not judgment.opportunity_action.strip()
+            or judgment.trigger_type == "framework_introduction"
+            or observation_context is None
+        ):
+            self._consecutive_struggle = 0
+            logger.info("ProgressDetector: declined nudge without a concrete, current opportunity")
             return
 
         # The judge call takes seconds. If the user or tutor spoke meanwhile,
@@ -713,6 +747,7 @@ class ProgressDetector:
             timestamp,
             decision_id=decision_id,
             decided_at=now,
+            observation_context=observation_context,
         )
         if fired:
             self._last_fire_ts = now
@@ -725,27 +760,36 @@ class ProgressDetector:
         timestamp: str | None,
         decision_id: str | None = None,
         decided_at: float | None = None,
+        observation_context: ObservationContext | None = None,
     ) -> bool:
         """Publish a pause_detected event with the judgment's trigger_type.
 
-        Returns ``False`` without publishing if an interaction happened after
-        ``decided_at`` (the observer call below also takes seconds).
+        Returns ``False`` if the decision became stale. Normal ticks reuse
+        their accepted observation instead of asking the observer to infer idle.
         """
         ai = self._ai_processor
-        suggestion_image_paths = list(getattr(ai, "_last_observation_image_paths", []))
-
-        # Add the snapshot so _handle_observation has visual context
-        if image_path and timestamp:
-            ai._add_snapshot(image_path, timestamp)
-
-        # Reuse the observer to build a rich observation (same as pause)
-        try:
-            obs, text, metrics = await ai._handle_observation(type="pause")
-        except Exception as e:
-            logger.error(f"ProgressDetector: observer failed during fire: {e}")
-            obs = f"Struggle detected: {judgment.evidence}"
-            text = obs
-            metrics = None
+        if observation_context is not None:
+            obs = observation_context.observation
+            text = observation_context.text
+            metrics = observation_context.metrics
+            observation_id = observation_context.observation_id
+            suggestion_image_paths = list(observation_context.image_paths)
+        else:
+            # Compatibility for callers in legacy tutoring scenarios. Normal
+            # Judge ticks reuse their exact observation and never assert idle.
+            if self._scenario == "ai_upskilling":
+                return False
+            suggestion_image_paths = list(getattr(ai, "_last_observation_image_paths", []))
+            if image_path and timestamp:
+                ai._add_snapshot(image_path, timestamp)
+            try:
+                obs, text, metrics = await ai._handle_observation(type="pause")
+            except Exception as e:
+                logger.error(f"ProgressDetector: observer failed during fire: {e}")
+                obs = f"Struggle detected: {judgment.evidence}"
+                text = obs
+                metrics = None
+            observation_id = getattr(ai, "_last_observation_id", None)
 
         if decided_at is not None and self._interacted_since(decided_at):
             logger.info(
@@ -757,18 +801,21 @@ class ProgressDetector:
         # Prepend human-readable evidence to the observation so downstream
         # prompts and logs explain *why* we spoke up (transparency).
         transparency_prefix = f"[{judgment.trigger_type} trigger — {judgment.struggle_category}] {judgment.evidence}\n\n"
+        if judgment.opportunity_action:
+            transparency_prefix += f"Useful next action: {judgment.opportunity_action}\n\n"
         obs = transparency_prefix + obs
 
-        # Preserve the time-sensitive Discernment trigger for the Electron UI;
-        # other proactive interventions continue to use the stuck treatment.
+        # Opportunity delivery preserves the observer's actual activity status.
+        # Legacy scenarios retain their struggle/discernment event types.
         observation_type = (
-            "discernment_opportunity"
+            "opportunity"
+            if self._scenario == "ai_upskilling"
+            else "discernment_opportunity"
             if judgment.trigger_type == "discernment_opportunity"
             else "struggle"
         )
         # Reuse the observer call's id so the desktop's feedback (shown or
         # abstained) can be joined back to this nudge.
-        observation_id = getattr(ai, "_last_observation_id", None)
         ai._broadcast_observation(
             observation_type,
             obs,
@@ -778,6 +825,7 @@ class ProgressDetector:
             intervention_source="judge",
             trigger_type=judgment.trigger_type,
             teaching_depth=judgment.teaching_depth,
+            opportunity_action=judgment.opportunity_action or None,
         )
         self._recent_nudges.append(
             {
@@ -785,6 +833,7 @@ class ProgressDetector:
                 "trigger_type": judgment.trigger_type,
                 "observation_id": observation_id,
                 "outcome": "pending",
+                "opportunity_action": judgment.opportunity_action,
             }
         )
 

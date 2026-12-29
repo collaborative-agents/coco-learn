@@ -100,7 +100,15 @@ function parseStageTaskRules(prompt?: string): StageTaskRules | null {
 
 function inferContentCompetency(
   suggestion: InstantSuggestion,
-): 'Discernment' | 'Diligence' {
+): FrameworkConcept['term'] {
+  const labels = {
+    delegation: 'Delegation',
+    description: 'Description',
+    discernment: 'Discernment',
+    diligence: 'Diligence',
+  } as const;
+  if (suggestion.fourDDimension && labels[suggestion.fourDDimension])
+    return labels[suggestion.fourDDimension];
   const text = `${suggestion.title} ${suggestion.body ?? ''}`.toLowerCase();
   return text.includes('diligence') ? 'Diligence' : 'Discernment';
 }
@@ -115,6 +123,17 @@ export function buildFrameworkOverview(
   toolLabel: string,
   observation?: string,
 ): FrameworkOverview {
+  // Preserve an explicit learning connection even if an older response lacks
+  // the `noticed` field needed by buildSuggestionExplanation.
+  if (suggestion.why?.trim() && suggestion.fourDDimension) {
+    return {
+      heading: suggestion.title,
+      concepts: [{
+        term: inferContentCompetency(suggestion),
+        explanation: completeSentence(suggestion.why),
+      }],
+    };
+  }
   if (suggestion.kind === 'delegate') {
     const sections = parseStageTaskRules(suggestion.prompt);
     if (sections) {

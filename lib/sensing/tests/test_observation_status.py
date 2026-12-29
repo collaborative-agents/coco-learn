@@ -73,7 +73,7 @@ def test_ambient_observation_is_not_marked_as_judge_approved():
     assert "intervention_source" not in event
 
 
-def test_pre_session_observer_emits_task_suggestion():
+def test_ai_upskilling_observation_does_not_require_a_session_invitation():
     processor = _broadcast_test_processor()
     processor._session_active = False
     observation = json.dumps(
@@ -86,9 +86,32 @@ def test_pre_session_observer_emits_task_suggestion():
     processor._broadcast_observation("snapshot", observation)
 
     event = processor._obs_subscribers[0].get_nowait()
-    assert event["status"] == "task_suggested"
+    assert event["status"] == "progress"
     assert event["task_label"] == "reviewing payroll data"
     assert "intervention_source" not in event
+
+
+def test_other_scenarios_keep_pre_session_invitations():
+    processor = _broadcast_test_processor()
+    processor._session_active = False
+    processor._scenario = "everyday_support"
+    processor._broadcast_observation("snapshot", json.dumps({
+        "status": "progress", "user_intent": "reviewing payroll data",
+    }))
+    assert processor._obs_subscribers[0].get_nowait()["status"] == "task_suggested"
+
+
+def test_judge_opportunity_preserves_productive_status_without_a_session():
+    processor = _broadcast_test_processor()
+    processor._session_active = False
+    processor._broadcast_observation(
+        "opportunity", json.dumps({"status": "progress", "user_intent": "Review an AI draft"}),
+        intervention_source="judge", opportunity_action="Compare its totals to the source.",
+    )
+    event = processor._obs_subscribers[0].get_nowait()
+    assert event["status"] == "progress"
+    assert event["intervention_source"] == "judge"
+    assert event["opportunity_action"] == "Compare its totals to the source."
 
 
 @pytest.mark.asyncio

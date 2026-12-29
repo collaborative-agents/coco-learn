@@ -218,9 +218,8 @@ screen: Screen | None = None
 progress_detector: ProgressDetector | None = None
 hotkey_buffer: HotKeyBuffer | None = None
 _progress_log_path: str = "logs/progress_judgments.jsonl"
-# When enabled, ProgressDetector filters proactive interventions during active
-# tutoring sessions. Pre-session invitations remain observer-owned regardless
-# of this flag, matching the monorepo session workflow.
+# When enabled, the Judge evaluates AI Upskilling opportunities with or without
+# a chat session. Other scenarios retain their session invitation behavior.
 _judge_enabled: bool = False
 # Always-on, time-driven observation tick (decoupled from action accumulation).
 observer_ticker_task: asyncio.Task | None = None
@@ -555,9 +554,8 @@ async def configure_session(request: SessionConfigRequest):
 async def end_session():
     """Signal that the current tutor session has ended.
 
-    Marks the AiTutoringProcessor as idle so it resumes emitting observer-owned
-    ``task_suggested`` invitations. The Judge is session-scoped and stops here,
-    matching the monorepo tutoring flow.
+    AI Upskilling continues judging ambient opportunities after chat ends.
+    Other scenarios resume their observer-owned session invitations.
     """
     global progress_detector
     ai_proc = _get_ai_processor()
@@ -570,7 +568,9 @@ async def end_session():
         _active_session_id = None
         _active_session_scenario = None
 
-    if progress_detector is not None:
+    if progress_detector is not None and ai_proc is not None and ai_proc._scenario == "ai_upskilling":
+        progress_detector.note_interaction("session_ended")
+    elif progress_detector is not None:
         try:
             await progress_detector.stop()
         except Exception:
@@ -583,7 +583,7 @@ async def end_session():
 
 
 async def _start_progress_detector(request: SessionConfigRequest) -> None:
-    """Start the session-scoped Judge used to filter proactive interventions."""
+    """Start or update the Judge without requiring a registered chat session."""
     global progress_detector
     if streamer is None or screen is None:
         return
@@ -639,7 +639,7 @@ async def _start_progress_detector(request: SessionConfigRequest) -> None:
             scenario=scenario,
         )
         await progress_detector.start()
-        logger.info("ProgressDetector started for active session")
+        logger.info("ProgressDetector started for current screen opportunities")
         return
 
     # Duplicate/reconfigured session registration updates the existing Judge.
@@ -1006,6 +1006,10 @@ async def main_async(
             if ai_tutoring and observer_interval_seconds > 0:
                 observer_ticker_task = asyncio.create_task(
                     _observer_ticker(observer_interval_seconds)
+                )
+            if ai_tutoring and enable_judge:
+                await _start_progress_detector(
+                    SessionConfigRequest(node_uuid="ambient", scenario=scenario)
                 )
             await asyncio.gather(
                 streamer.start(),

@@ -5156,10 +5156,10 @@ ipcMain.on(
     // reports its own outcome.)
     let acceptsInvite = payload.sessionInvite === true;
     if (proactive.acceptPreview(payload.sessionInviteId)) acceptsInvite = true;
-    if (acceptsInvite && !isSessionActive) {
+    if (!isSessionActive) {
       proactive.clearPendingObservation();
       await createProactiveTutorSession(
-        pendingTaskLabel || suggestion.title,
+        (acceptsInvite ? pendingTaskLabel : '') || suggestion.title,
         120,
         'proactive_suggestion',
         seed,
@@ -5169,7 +5169,7 @@ ipcMain.on(
 
     // A pop-up suggestion is already in the chat and the tutor's history, so
     // open it there rather than attaching it again as hidden context.
-    if (payload.observationId && chatSuggestions.has(payload.observationId)) {
+    if (!payload.execute && payload.observationId && chatSuggestions.has(payload.observationId)) {
       // Re-send the session too, in case the chat window was recreated.
       if (isSessionActive && currentSessionId) {
         openChatForSession(currentSessionId, pendingTaskLabel || '');
@@ -6875,7 +6875,7 @@ const startObserver = () => {
         );
       }
       const offerSuggestion = instantSuggestionEligible && !suggestionDropped && !activeRunnerGuide;
-      const surfaceObservation = shouldSurfaceObservation(event);
+      const surfaceObservation = shouldSurfaceObservation(event, scenario);
 
       // Tier-2 friction events from the struggle/pause path arrive without an
       // observation_id, but the precompute cache and the renderer bubble must
@@ -6958,7 +6958,7 @@ const startObserver = () => {
       // The sensing-side Judge owns the invite decision. Keep the original
       // five-minute UI cooldown so repeated Judge ticks cannot make the session
       // invitation itself feel like a stream of disconnected suggestions.
-      if (!isSessionActive && !activeRunnerGuide && status === 'task_suggested' && taskLabel) {
+      if (scenario !== 'ai_upskilling' && !isSessionActive && !activeRunnerGuide && status === 'task_suggested' && taskLabel) {
         const now = Date.now();
         if (now - lastTaskSuggestionMs >= TASK_SUGGESTION_COOLDOWN_MS) {
           lastTaskSuggestionMs = now;

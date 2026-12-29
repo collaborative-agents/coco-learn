@@ -99,6 +99,7 @@ export interface ObservationEvent {
   intervention_source?: 'judge';
   /** Actual reason selected by the sensing-side Judge for this intervention. */
   trigger_type?: string;
+  opportunity_action?: string;
   teaching_depth?: 'introduce' | 'reinforce' | 'deepen' | 'not_applicable';
   /** Stable id of the observer call that produced this event (for feedback joins). */
   observation_id?: string;

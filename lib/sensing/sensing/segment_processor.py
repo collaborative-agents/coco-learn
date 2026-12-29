@@ -714,10 +714,9 @@ class AiTutoringProcessor(SegmentProcessor):
     def set_session_active(self, active: bool) -> None:
         """Mark whether a tutor session is currently running.
 
-        When ``active`` is ``True``, the observer starts emitting
-        ``task_complete`` signals and stops emitting ``task_suggested`` ones.
-        When ``False``, the inverse applies and the suggestion cooldown resets
-        so the user will be prompted again after the next idle interval.
+        Active sessions enable task-completion signals and conversation context.
+        Legacy scenarios also use this flag for session invitations; AI
+        Upskilling opportunities are judged independently of the flag.
         """
         self._session_active = active
         if not active:
@@ -755,6 +754,7 @@ class AiTutoringProcessor(SegmentProcessor):
         intervention_source: str | None = None,
         trigger_type: str | None = None,
         teaching_depth: str | None = None,
+        opportunity_action: str | None = None,
     ) -> None:
         if not self._obs_subscribers:
             return
@@ -776,13 +776,11 @@ class AiTutoringProcessor(SegmentProcessor):
         # without needing to parse the raw JSON itself.
         task_label = _extract_task_label(observation)
 
-        # Match the monorepo session flow: before a tutoring session exists,
-        # the observer identifies a meaningful task and emits the invitation.
-        # The Judge is reserved for filtering interventions *inside* an active
-        # session. Keep a sensing-side cooldown in addition to the desktop UI's
-        # cooldown so reconnecting SSE clients cannot cause invitation spam.
+        # Legacy modes retain observer-owned session invitations. AI Upskilling
+        # uses the Judge's concrete opportunity decision regardless of sessions.
         if (
-            not self._session_active
+            self._scenario != "ai_upskilling"
+            and not self._session_active
             and status not in ("observing",)
             and task_label is not None
         ):
@@ -816,6 +814,8 @@ class AiTutoringProcessor(SegmentProcessor):
             event["trigger_type"] = trigger_type
         if teaching_depth:
             event["teaching_depth"] = teaching_depth
+        if opportunity_action:
+            event["opportunity_action"] = opportunity_action
 
         for q in self._obs_subscribers:
             try:
@@ -1051,8 +1051,14 @@ class AiTutoringProcessor(SegmentProcessor):
         user_text: str | None = None,
         type: str | None = None,
         hotkey_image_paths: list[str] | None = None,
+        image_path: str | None = None,
+        timestamp: str | None = None,
     ) -> tuple[str, str, LLMCallMetrics]:
         async with self._observation_lock:
+            # A Judge's fresh frame belongs to this call. Add it under the
+            # same lock that consumes snapshots so another call cannot take it.
+            if image_path and timestamp:
+                self._add_snapshot(image_path, timestamp)
             return await self._handle_observation_serialized(
                 user_text=user_text,
                 type=type,
@@ -1191,13 +1197,14 @@ class AiTutoringProcessor(SegmentProcessor):
         # Broadcast to live subscribers (e.g. the Electron avatar UI). Carries
         # the observation_id so the UI can echo it back in feedback (engage /
         # dismiss) and we can join the reaction to this exact observation.
-        self._broadcast_observation(
-            type or "unknown",
-            obs,
-            observation_id=observation_id,
-            llm_metrics=metrics,
-            image_paths=suggestion_image_paths,
-        )
+        if type != "progress_check":
+            self._broadcast_observation(
+                type or "unknown",
+                obs,
+                observation_id=observation_id,
+                llm_metrics=metrics,
+                image_paths=suggestion_image_paths,
+            )
         return obs, text, metrics
 
     def _user_name_context_block(self) -> str:
@@ -1312,7 +1319,7 @@ class AiTutoringProcessor(SegmentProcessor):
             resp = await self._http_client.get(f"{self.tutor_url}/context")
             resp.raise_for_status()
             data = resp.json()
-            problem = data.get("problem_statement", "")
+            problem = data.get("problem_statement", "") if self._session_active else ""
             memory = data.get("memory", "")
             # Only inject conversation history once a session is running; pre-session
             # observations are purely screen-based and must not carry over old chat.

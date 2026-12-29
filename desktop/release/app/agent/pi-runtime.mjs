@@ -328,7 +328,20 @@ export async function createRuntime({
     fs.writeFileSync(`${pointer}.tmp`, JSON.stringify({ file: sessionFile }));
     fs.renameSync(`${pointer}.tmp`, pointer);
   }
-  let historyLength = 0;
+  // Keep the bridge cursor with Pi's session, including across runtime rebuilds
+  // and app restarts. Custom entries are metadata, not model messages.
+  const historyCursorType = 'coco-history-cursor';
+  const savedCursor = sessionManager.getBranch().findLast(
+    (entry) => entry.type === 'custom' && entry.customType === historyCursorType,
+  );
+  let historyLength = savedCursor?.data?.length ?? 0;
+  const setHistoryLength = (length) => {
+    if (!Number.isSafeInteger(length) || length < 0)
+      throw new Error('Invalid Coco history cursor.');
+    if (length === historyLength) return;
+    historyLength = length;
+    sessionManager.appendCustomEntry(historyCursorType, { length });
+  };
   return {
     subscribe: (listener) => session.subscribe(listener),
     getContextUsage: () => usageInfo(session.getContextUsage()),
@@ -349,7 +362,6 @@ export async function createRuntime({
       ]
         .filter(Boolean)
         .join('\n\n');
-      historyLength = latestContext.history.length;
       // Expand only a known curated skill command, never arbitrary extensions.
       const command = /^\/skill:([a-z0-9-]+)(?:\s|$)/.exec(text);
       let requestText = text;
@@ -383,12 +395,14 @@ export async function createRuntime({
           }),
         },
       );
+      // This imports legacy conversation history once for a new Pi session,
+      // then forwards only messages added outside Pi (such as tutor nudges).
+      setHistoryLength(latestContext.history.length);
       const file = sessionManager.getSessionFile();
       if (file) fs.writeFileSync(pointer, JSON.stringify({ file }));
     },
-    setHistoryLength: (length) => {
-      historyLength = length;
-    },
+    // The bridge has recorded the native Pi turn; skip those mirrored entries.
+    setHistoryLength,
     answerQuestion(toolCallId, response) {
       const request = { toolCallId, response, accepted: false };
       eventBus.emit(ANSWER_CHANNEL, request);

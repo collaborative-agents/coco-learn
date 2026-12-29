@@ -6,6 +6,90 @@ import path from 'node:path';
 import http from 'node:http';
 import { createRuntime } from '../release/app/agent/pi-runtime.mjs';
 
+test('imports history once and forwards external messages across session reloads', async () => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'coco-pi-history-'));
+  const requests = [];
+  const server = http.createServer(async (req, res) => {
+    const chunks = [];
+    for await (const chunk of req) chunks.push(chunk);
+    requests.push(JSON.parse(Buffer.concat(chunks).toString()));
+    res.writeHead(200, { 'Content-Type': 'text/event-stream' });
+    res.end(`data: ${JSON.stringify({
+      id: 'history-test',
+      object: 'chat.completion.chunk',
+      created: 1,
+      model: 'coco',
+      choices: [{
+        index: 0,
+        delta: { role: 'assistant', content: `Native reply ${requests.length}.` },
+        finish_reason: 'stop',
+      }],
+    })}\n\ndata: [DONE]\n\n`);
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const context = {
+    model: 'test-model',
+    instructions: 'You are Coco.',
+    profile: 'Current task: history test',
+    history: ['[old] [User]: Legacy question.', '[old] [Tutor]: Legacy reply.'],
+    tools: [],
+  };
+  const options = {
+    cwd: directory,
+    dataDir: directory,
+    sessionId: 'history-test',
+    tutorUrl: `http://127.0.0.1:${server.address().port}`,
+    token: 'test-token',
+    context,
+    requestApproval: async () => false,
+    requestWorkspaceAccess: async () => false,
+  };
+  let runtime;
+  const recordTurn = (text, reply) => {
+    context.history.push(`[now] [User]: ${text}`, `[now] [Tutor]: ${reply}`);
+    runtime.setHistoryLength(context.history.length);
+  };
+  const lastUserMessage = () => {
+    const { content } = requests.at(-1).messages.findLast(
+      (message) => message.role === 'user',
+    );
+    return typeof content === 'string' ? content : content.map((part) => part.text ?? '').join('\n');
+  };
+  const occurrences = (text) => JSON.stringify(requests.at(-1).messages).split(text).length - 1;
+  try {
+    runtime = await createRuntime(options);
+    await runtime.prompt('First native question.', [], context);
+    assert.match(lastUserMessage(), /Recent Coco conversation:/);
+    recordTurn('First native question.', 'Native reply 1.');
+
+    await runtime.prompt('Follow-up question.', [], context);
+    assert.doesNotMatch(lastUserMessage(), /Recent Coco conversation:/);
+    assert.equal(occurrences('First native question.'), 1);
+    assert.equal(occurrences('Native reply 1.'), 1);
+    recordTurn('Follow-up question.', 'Native reply 2.');
+    await runtime.dispose();
+
+    context.history.push('[now] [Coco suggestion]: Check your assumptions.');
+    runtime = await createRuntime(options);
+    await runtime.prompt('Question after restart.', [], context);
+    assert.match(lastUserMessage(), /Recent Coco conversation:\n\[now\] \[Coco suggestion\]: Check your assumptions\./);
+    assert.doesNotMatch(lastUserMessage(), /Legacy question|First native question|Follow-up question/);
+    assert.equal(occurrences('Legacy question.'), 1);
+    assert.equal(occurrences('Native reply 1.'), 1);
+    // Even without recording a native turn, the external-message import persists.
+    await runtime.dispose();
+    runtime = await createRuntime(options);
+    await runtime.prompt('Another question.', [], context);
+    assert.doesNotMatch(lastUserMessage(), /Recent Coco conversation:/);
+    assert.equal(occurrences('Check your assumptions.'), 1);
+  } finally {
+    await runtime?.dispose();
+    server.closeAllConnections();
+    await new Promise((resolve) => server.close(resolve));
+    fs.rmSync(directory, { recursive: true, force: true });
+  }
+});
+
 // Real SDK + real file tools; only the model and Coco's HTTP service are fake.
 test('pi executes built-in and Coco tools, resumes its session, and aborts', async () => {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'coco-pi-test-'));

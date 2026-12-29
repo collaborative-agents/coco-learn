@@ -12,6 +12,7 @@ Two kinds of suggestion are produced (decided by the LLM):
 
 from __future__ import annotations
 
+import json
 import re
 from pathlib import Path
 
@@ -52,11 +53,22 @@ def _build_user_prompt(
     has_screenshots: bool = False,
     curriculum_state: dict | None = None,
     competency_counts: dict | None = None,
+    observer_report: dict | None = None,
+    tutorial_status: dict | None = None,
 ) -> str:
     parts: list[str] = []
     if task_label:
         parts.append(f"<task_label>\n{task_label}\n</task_label>")
-    parts.append(f"<observation>\n{observation}\n</observation>")
+    if observer_report is not None:
+        parts.append(
+            "<observer_report>\n"
+            + json.dumps(observer_report, ensure_ascii=False)
+            + "\n</observer_report>"
+        )
+    else:
+        parts.append(f"<observation>\n{observation}\n</observation>")
+    if tutorial_status:
+        parts.append("<tutorial_status>\n" + json.dumps(tutorial_status) + "\n</tutorial_status>")
     if memory:
         parts.append(f"<memory>\n{memory}\n</memory>")
     if curriculum_state:
@@ -142,7 +154,7 @@ def _parse_instant_suggestion(raw: str) -> dict:
             "copyText": "",
             "fourDDimension": None,
             "teachingDepth": None,
-            **{key: None for key in explanation},
+            **dict.fromkeys(explanation),
         }
     if kind not in _VALID_KINDS:
         # Infer from which payload field is present; default to content.
@@ -199,10 +211,13 @@ def generate_instant_suggestion(
     image_paths: list[str] | None = None,
     curriculum_state: dict | None = None,
     competency_counts: dict | None = None,
+    observer_report: dict | None = None,
+    tutorial_status: dict | None = None,
 ) -> dict:
     suggestion, _ = generate_instant_suggestion_with_metrics(
         observation, task_label, scenario, ai_tools, model, memory, image_paths,
-        curriculum_state, competency_counts
+        curriculum_state, competency_counts, observer_report=observer_report,
+        tutorial_status=tutorial_status
     )
     return suggestion
 
@@ -217,6 +232,8 @@ def generate_instant_suggestion_with_metrics(
     image_paths: list[str] | None = None,
     curriculum_state: dict | None = None,
     competency_counts: dict | None = None,
+    observer_report: dict | None = None,
+    tutorial_status: dict | None = None,
 ) -> tuple[dict, LLMCallMetrics]:
     """Generate a single ready-to-use suggestion for *observation*.
 
@@ -234,6 +251,8 @@ def generate_instant_suggestion_with_metrics(
         has_screenshots=bool(image_paths),
         curriculum_state=curriculum_state,
         competency_counts=competency_counts,
+        observer_report=observer_report,
+        tutorial_status=tutorial_status,
     )
     # Instant suggestions may retrieve relevant long-term or recent activity,
     # but never inspect the live screen: their observation/screenshots were

@@ -247,3 +247,15 @@ def test_instant_suggestion_skips_memory_when_not_needed(monkeypatch) -> None:
 
     assert result["copyText"] == "Sounds good—thank you!"
     assert metrics["tool_calls"] == []
+
+
+def test_structured_observer_report_keeps_authoritative_execution_status():
+    report = {"observation": "The editor is open.", "need_support": "yes"}
+    status = {"failure": {"kind": "unsupported", "message": "Requested interaction is unsupported."}}
+    prompt = instant_suggestion._build_user_prompt(
+        "raw report", None, observer_report=report, tutorial_status=status,
+    )
+    block = prompt.split("<observer_report>\n")[1].split("\n</observer_report>")[0]
+    assert json.loads(block) == report
+    execution = prompt.split("<tutorial_status>\n")[1].split("\n</tutorial_status>")[0]
+    assert json.loads(execution) == status

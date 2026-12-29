@@ -22,7 +22,6 @@ from py_utils.logging import init_logger
 from py_utils.training_recorder import TrainingRecorder, default_records_dir
 from pydantic import BaseModel
 from sensing.gum import GUM
-from sensing.progress_detector import ProgressDetector, ProgressDetectorConfig
 from sensing.screen import Screen
 from sensing.segment_processor import (
     AiTutoringProcessor,
@@ -199,28 +198,15 @@ class SessionConfigRequest(BaseModel):
     preserve_tutor_context: bool = False
     # Optional user-customized OBSERVER prompt (the "Custom" onboarding mode).
     # When set, it overrides the scenario observer prompt (written to a new file
-    # in the user-data dir). The judge/tutor still use the base `scenario`.
+    # in the user-data dir). The tutor still uses the base `scenario`.
     custom_observer_prompt: str | None = None
-    # Progress / struggle-detection config (MVP).
-    # These are optional overrides — if not provided, the ProgressDetectorConfig
-    # defaults are used instead of hard-coded values here. This lets you tune
-    # behavior in one place (progress_detector.py) without every caller having to
-    # know the numbers.
-    progress_detection_enabled: bool = True
-    progress_check_interval_seconds: float | None = None
-    progress_k_threshold: int | None = None
 
 
 # FastAPI app and global streamer / screen handles
 app = FastAPI(title="Sensing Server API")
 streamer: Streamer | None = None
 screen: Screen | None = None
-progress_detector: ProgressDetector | None = None
 hotkey_buffer: HotKeyBuffer | None = None
-_progress_log_path: str = "logs/progress_judgments.jsonl"
-# When enabled, the Judge evaluates AI Upskilling opportunities with or without
-# a chat session. Other scenarios retain their session invitation behavior.
-_judge_enabled: bool = False
 # Always-on, time-driven observation tick (decoupled from action accumulation).
 observer_ticker_task: asyncio.Task | None = None
 _session_config_lock = asyncio.Lock()
@@ -262,14 +248,10 @@ async def health_check():
 
 @app.post("/interaction", response_model=StatusResponse)
 async def interaction(request: InteractionRequest):
-    """Called by the desktop app when the user or tutor interacts.
-
-    The desktop app reports user chat messages, finished tutor replies, and
-    shown suggestions. Each one pushes the Judge's next check a full struggle
-    interval out, so Coco never interrupts right after a conversation turn.
-    """
-    if progress_detector is not None:
-        progress_detector.note_interaction(request.source)
+    """Delay proactive delivery after a chat interaction or shown suggestion."""
+    ai_proc = _get_ai_processor()
+    if ai_proc is not None:
+        ai_proc.note_interaction(request.source)
     total = await streamer.get_total_stored_actions() if streamer else 0
     return StatusResponse(status="ok", total_actions=total)
 
@@ -330,8 +312,9 @@ async def observe_user_prompt(request: ObserveUserPromptRequest):
         raise HTTPException(
             status_code=503, detail="Screen or streamer not initialized"
         )
-    if progress_detector is not None:
-        progress_detector.note_interaction("tutor_screen_observation")
+    ai_proc = _get_ai_processor()
+    if ai_proc is not None:
+        ai_proc.note_interaction("tutor_screen_observation")
     try:
         image_path, timestamp = await screen._inspect()
 
@@ -539,8 +522,6 @@ async def configure_session(request: SessionConfigRequest):
             _active_session_id = request.node_uuid
             _active_session_scenario = request.scenario
 
-            # Start / restart the progress (struggle) detector for this session
-            await _start_progress_detector(request)
 
         return StatusResponse(
             status="ok", total_actions=await streamer.get_total_stored_actions()
@@ -552,12 +533,7 @@ async def configure_session(request: SessionConfigRequest):
 
 @app.post("/session/end", response_model=StatusResponse)
 async def end_session():
-    """Signal that the current tutor session has ended.
-
-    AI Upskilling continues judging ambient opportunities after chat ends.
-    Other scenarios resume their observer-owned session invitations.
-    """
-    global progress_detector
+    """Clear legacy chat registration; ambient observation continues."""
     ai_proc = _get_ai_processor()
     if ai_proc is not None:
         ai_proc.set_session_active(False)
@@ -568,91 +544,8 @@ async def end_session():
         _active_session_id = None
         _active_session_scenario = None
 
-    if progress_detector is not None and ai_proc is not None and ai_proc._scenario == "ai_upskilling":
-        progress_detector.note_interaction("session_ended")
-    elif progress_detector is not None:
-        try:
-            await progress_detector.stop()
-        except Exception:
-            pass
-        progress_detector = None
-        logger.info("ProgressDetector stopped after session end")
-
     total = await streamer.get_total_stored_actions() if streamer else 0
     return StatusResponse(status="ok", total_actions=total)
-
-
-async def _start_progress_detector(request: SessionConfigRequest) -> None:
-    """Start or update the Judge without requiring a registered chat session."""
-    global progress_detector
-    if streamer is None or screen is None:
-        return
-
-    # Observer-only mode (default): the judge never runs. Make sure any
-    # previously-started detector is stopped, then bail.
-    if not _judge_enabled:
-        if progress_detector is not None:
-            try:
-                await progress_detector.stop()
-            except Exception:
-                pass
-            progress_detector = None
-        logger.info(
-            "ProgressDetector disabled (observer-only mode; --enable_judge=False)"
-        )
-        return
-
-    # A session can explicitly disable proactive detection entirely.
-    if not request.progress_detection_enabled:
-        if progress_detector is not None:
-            try:
-                await progress_detector.stop()
-            except Exception:
-                pass
-            progress_detector = None
-        logger.info("ProgressDetector disabled for this session")
-        return
-
-    ai_proc = _get_ai_processor()
-    if ai_proc is None:
-        logger.warning("No AiTutoringProcessor — progress detector cannot start")
-        return
-
-    scenario = request.scenario
-
-    if progress_detector is None:
-        cfg = ProgressDetectorConfig(
-            enabled=True,
-            check_interval_seconds=(
-                request.progress_check_interval_seconds
-                or request.struggle_detection_seconds
-            ),
-        )
-        if request.progress_k_threshold is not None:
-            cfg.k_threshold = request.progress_k_threshold
-        progress_detector = ProgressDetector(
-            ai_processor=ai_proc,
-            screen=screen,
-            streamer=streamer,
-            log_path=_progress_log_path,
-            config=cfg,
-            scenario=scenario,
-        )
-        await progress_detector.start()
-        logger.info("ProgressDetector started for current screen opportunities")
-        return
-
-    # Duplicate/reconfigured session registration updates the existing Judge.
-    progress_detector.update_config(
-        check_interval_seconds=(
-            request.progress_check_interval_seconds
-            or request.struggle_detection_seconds
-        ),
-        k_threshold=request.progress_k_threshold,
-    )
-    progress_detector.set_scenario(scenario)
-    progress_detector.note_interaction("session_reconfigured")
-    logger.info("ProgressDetector reconfigured for active session")
 
 
 def _get_ai_processor() -> AiTutoringProcessor | None:
@@ -741,11 +634,6 @@ async def record_feedback(req: FeedbackRequest):
     # re-raising a just-dismissed suggestion (injected into its next prompt).
     if ai_proc is not None and req.observation_id:
         ai_proc.record_reaction(req.observation_id, req.kind)
-    # Tell the Judge whether its nudge reached the user or was abstained.
-    if progress_detector is not None and req.observation_id:
-        outcome = {"shown": "shown", "abstain": "abstained"}.get(req.kind)
-        if outcome:
-            progress_detector.note_suggestion_outcome(req.observation_id, outcome)
     rec = getattr(ai_proc, "_recorder", None) if ai_proc is not None else None
     if rec is None:
         # No recorder (e.g. ai_tutoring disabled) — accept but no-op.
@@ -867,21 +755,14 @@ async def main_async(
     tutor_url: str,
     observer_model: str,
     scenario: str = "everyday_support",
-    enable_judge: bool = False,
     observer_interval_seconds: float = 15.0,
 ):
     """Start GUM, Streamer, and FastAPI server concurrently."""
     global streamer
     global screen
     global hotkey_buffer
-    global _progress_log_path
-    global _judge_enabled
     global observer_ticker_task
-    _judge_enabled = enable_judge
-    logger.info(
-        f"Proactive mode: {'observer + judge' if enable_judge else 'observer-only'} "
-        f"(enable_judge={enable_judge})"
-    )
+    logger.info("Proactive mode: observer → suggestion writer")
     timestamp = int(time.time())
     # Prefer the shared records dir ($COCO_RECORDS_DIR, set by the launcher so the
     # sensing and tutor processes write to one joinable dir); else per-run default.
@@ -890,9 +771,6 @@ async def main_async(
     )
     db_path = f"{session_dir}/actions.db"
     screenshot_dir = f"{session_dir}/screenshots"
-    import os as _os
-
-    _progress_log_path = _os.path.expanduser(f"{session_dir}/progress_judgments.jsonl")
 
     # Initialize screen observer
     screen = Screen(
@@ -937,19 +815,15 @@ async def main_async(
             # node_uuid and redis_url are configured later via POST /session
         )
         processors.append(ai_processor)
-        # Attach the training-data recorder so every observer call and judge
-        # decision is logged (observations.jsonl / decisions.jsonl / episodes.jsonl)
-        # into the same per-run directory as progress_judgments.jsonl.
-        ai_processor._recorder = TrainingRecorder(
-            out_dir=_os.path.dirname(_progress_log_path)
-        )
+        # Observer and writer records share the same per-run directory.
+        ai_processor._recorder = TrainingRecorder(out_dir=os.path.expanduser(session_dir))
         # Reset the tutor server's per-session state at startup so any conversation
         # history or curriculum state left over from a previous run doesn't bleed
         # into pre-session observations (task-suggestion notifications etc.).
         # Retry with backoff so a slow tutor-server startup doesn't leave stale
         # state silently in place.
         # Desktop sleep restarts sensing independently; preserve its live tutor.
-        if _os.environ.get("COCO_RESET_TUTOR_ON_START", "1") != "0":
+        if os.environ.get("COCO_RESET_TUTOR_ON_START", "1") != "0":
             _reset_delays = [0.5, 1.0, 2.0, 4.0]
             for _attempt, _delay in enumerate(_reset_delays, start=1):
                 try:
@@ -1007,10 +881,6 @@ async def main_async(
                 observer_ticker_task = asyncio.create_task(
                     _observer_ticker(observer_interval_seconds)
                 )
-            if ai_tutoring and enable_judge:
-                await _start_progress_detector(
-                    SessionConfigRequest(node_uuid="ambient", scenario=scenario)
-                )
             await asyncio.gather(
                 streamer.start(),
                 start_fastapi_server(port=port),
@@ -1024,7 +894,7 @@ async def main_async(
         logger.error(f"Fatal error during startup: {e}", exc_info=True)
     finally:
         logger.info(
-            "Stopping streamer, screen, observer ticker, and progress detector..."
+            "Stopping streamer, screen, and observer ticker..."
         )
         if observer_ticker_task is not None:
             observer_ticker_task.cancel()
@@ -1032,11 +902,6 @@ async def main_async(
                 await observer_ticker_task
             except (asyncio.CancelledError, Exception):
                 pass
-        if progress_detector is not None:
-            try:
-                await progress_detector.stop()
-            except Exception as e:
-                logger.warning(f"ProgressDetector stop failed: {e}")
         await streamer.stop()
         if memory_engine is not None:
             await memory_engine.stop()
@@ -1053,7 +918,6 @@ def main(
     tutor_url: str = "http://localhost:8081",
     observer_model: str = "",
     scenario: str = "everyday_support",
-    enable_judge: bool = False,
     observer_interval_seconds: float = 15.0,
 ):
     # The observer model must be supplied explicitly; there is no built-in
@@ -1070,7 +934,6 @@ def main(
             tutor_url=tutor_url,
             observer_model=observer_model,
             scenario=scenario,
-            enable_judge=enable_judge,
             observer_interval_seconds=observer_interval_seconds,
         )
     )

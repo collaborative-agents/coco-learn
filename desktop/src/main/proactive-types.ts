@@ -1,3 +1,4 @@
+import type { ObserverReport } from '../shared/observer-report';
 import type { ChatSuggestion } from '../shared/chat-suggestion';
 import type {
   AiToolButton,
@@ -38,7 +39,7 @@ export interface InstantSuggestion {
   why?: string;
   check?: string;
   triggerType?: string;
-  interventionSource?: 'judge' | 'observer';
+  interventionSource?: 'observer';
 }
 
 export interface SuggestionObservation {
@@ -48,7 +49,8 @@ export interface SuggestionObservation {
   task_label?: string;
   scenario?: string;
   image_paths?: string[];
-  intervention_source?: 'judge';
+  intervention_source?: 'observer';
+  observer_report?: ObserverReport;
   trigger_type?: string;
   opportunity_action?: string;
   teaching_depth?: 'introduce' | 'reinforce' | 'deepen' | 'not_applicable';

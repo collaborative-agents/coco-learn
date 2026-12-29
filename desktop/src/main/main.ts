@@ -1,3 +1,4 @@
+import { buildInstantSuggestionRequest } from './services/instant-suggestion-request';
 import { resetAdmin } from './admin-reset';
 import { learningIntroduction, nextLearningStep, type LearningEvent } from '../shared/learning-introduction';
 import { readLearningProgress, saveLearningProgress } from './learning-introduction-progress';
@@ -4836,7 +4837,7 @@ function readProfile(): {
     if (typeof profile.userName === 'string' && profile.userName.trim()) {
       userName = profile.userName.trim();
     }
-    // "Custom" mode customizes only the sensing observer prompt. The judge/tutor
+    // "Custom" mode customizes only the sensing observer prompt. The tutor
     // still run on a real base scenario, so map 'custom' → 'everyday_support'.
     if (scenario === 'custom') {
       scenario = 'everyday_support';
@@ -4941,7 +4942,7 @@ function precomputeSuggestion(event: SuggestionObservation): Promise<InstantSugg
   if (cached) return cached.promise;
   pruneSuggestionCache();
 
-  const { aiTools, scenario } = readProfile();
+  const { scenario } = readProfile();
   const tutorPort = process.env.TUTOR_PORT || '8081';
   const startedAt = Date.now();
   log.info(
@@ -4950,13 +4951,7 @@ function precomputeSuggestion(event: SuggestionObservation): Promise<InstantSugg
   const promise = axios
     .post(
       `http://127.0.0.1:${tutorPort}/suggestion/instant`,
-      {
-        observation: event.observation ?? '',
-        image_paths: event.image_paths?.length ? event.image_paths : null,
-        task_label: event.task_label ?? null,
-        scenario: event.scenario || scenario,
-        ai_tools: aiTools,
-      },
+      buildInstantSuggestionRequest(event, scenario),
       { timeout: SUGGESTION_REQUEST_TIMEOUT_MS },
     )
     .then((resp) => {
@@ -4996,7 +4991,7 @@ function precomputeSuggestion(event: SuggestionObservation): Promise<InstantSugg
             ? undefined
             : event.teaching_depth),
         interventionSource:
-          event.intervention_source === 'judge' ? 'judge' : 'observer',
+          'observer',
       } as InstantSuggestion;
       recordSupportSuggestion(id, data);
       log.info(
@@ -6147,7 +6142,7 @@ ipcMain.handle(
     } catch (err) {
       log.warn(`[Settings] Tutor update failed: ${(err as Error).message}`);
     }
-    // Update the observer/judge scenario too (sensing) if a session is running.
+    // Update the observer scenario too (sensing) if a session is running.
     if (currentSessionId) {
       const { customObserverPrompt } = readProfile();
       try {
@@ -6682,7 +6677,7 @@ const startObserver = () => {
   }
   observerStarted = true;
 
-  // Shared records directory. Both the sensing server (observer/judge) and the
+  // Shared records directory. Both the sensing server (observer) and the
   // tutor server read $COCO_RECORDS_DIR so all their JSONL logs — and, in
   // training-collection mode, retained screenshots — land in one joinable
   // directory. It lives alongside the user's other local data (memory,
@@ -6862,7 +6857,6 @@ const startObserver = () => {
       const { scenario } = readProfile();
       const instantSuggestionEligible = shouldOfferInstantSuggestion(
         scenario,
-        isSessionActive,
         event,
       );
       // A suggestion arriving while a tutor reply is on its way would land on
@@ -6888,7 +6882,7 @@ const startObserver = () => {
 
       // Progress is kept in history without showing an avatar bubble. Other
       // observation statuses retain their existing feedback. The separate
-      // instantSuggestionEligible gate below ensures only Judge-approved events
+      // instantSuggestionEligible gate below ensures only Observer-selected opportunities
       // generate a detailed proactive suggestion in AI Upskilling.
       if (
         surfaceObservation &&
@@ -6929,7 +6923,7 @@ const startObserver = () => {
           const stillRelevant = () => !isObservationPaused() &&
             !systemSuspended && !activeRunnerGuide && currentSessionId === sessionId && isSessionActive === sessionActive &&
             latestSuggestionObservationId === observationId &&
-            shouldOfferInstantSuggestion(readProfile().scenario, isSessionActive, event) &&
+            shouldOfferInstantSuggestion(readProfile().scenario, event) &&
             !interactions.movedOnSince(receivedAt);
           if (!value || !stillRelevant()) return;
           const suggestion: InstantSuggestion = value.kind === 'delegate'
@@ -6955,7 +6949,7 @@ const startObserver = () => {
       }
 
       // ── Pre-session: suggest starting a tutor session ─────────────────
-      // The sensing-side Judge owns the invite decision. Keep the original
+      // The observer owns the invite decision. Keep the original
       // five-minute UI cooldown so repeated Judge ticks cannot make the session
       // invitation itself feel like a stream of disconnected suggestions.
       if (scenario !== 'ai_upskilling' && !isSessionActive && !activeRunnerGuide && status === 'task_suggested' && taskLabel) {

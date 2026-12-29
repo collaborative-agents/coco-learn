@@ -23,12 +23,7 @@ A red box in a screenshot indicates where the user clicked most recently. Treat 
 IMPORTANT IMAGE PROVENANCE: these screenshots were deliberately captured by the user with the hot-key shortcut (Cmd+Shift+Space). They are not periodic background screenshots. They represent the specific UI state the user chose for guidance and appear after the periodic snapshots. Each is labeled [hk1], [hk2], etc. Treat them as the primary visual reference for the user’s intent.
 </screenshots>
 
-<conversation_history>
-The prior conversation between the user and the AI assistant, formatted as:
-[YYYY-MM-DD HH:MM:SS] [Role]: message content
 
-The history may be empty if this is the start of the session.
-</conversation_history>
 
 <user_input timestamp="YYYY-MM-DD HH:MM:SS">
 The most recent message typed by the user, if any. The timestamp indicates when the message was sent.

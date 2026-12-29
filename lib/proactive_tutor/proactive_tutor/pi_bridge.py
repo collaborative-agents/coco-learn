@@ -11,6 +11,7 @@ import time
 import uuid
 from collections.abc import Callable
 from datetime import datetime
+from pathlib import Path
 from typing import Literal
 
 from external_api.llm import chat_completion
@@ -22,6 +23,9 @@ from pydantic import BaseModel, Field
 
 logger = logging.getLogger(__name__)
 MODEL_IDLE_SECONDS = 90
+AGENT_SYSTEM_PROMPT = Path(__file__).with_name("agent_system_prompt.txt").read_text(
+    encoding="utf-8"
+)
 
 
 class CompletionRequest(BaseModel):
@@ -85,7 +89,7 @@ def create_pi_router(get_tutor: Callable[[], TutorSystem | None]) -> APIRouter:
     async def context(tutor: TutorSystem = Depends(system)):
         return {
             "model": tutor.tutor_agent.model,
-            "instructions": tutor.tutor_agent.prompt,
+            "instructions": AGENT_SYSTEM_PROMPT,
             "profile": "\n\n".join(
                 [
                     tutor._user_name_context_block(),

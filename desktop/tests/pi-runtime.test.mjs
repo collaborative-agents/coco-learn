@@ -59,6 +59,8 @@ test('imports history once and forwards external messages across session reloads
   try {
     runtime = await createRuntime(options);
     await runtime.prompt('First native question.', [], context);
+    const systemMessage = requests.at(-1).messages.find((message) => message.role === 'system');
+    assert.equal(systemMessage.content, `${context.instructions}\n\n<cwd>\n${fs.realpathSync(directory)}\n</cwd>`);
     assert.match(lastUserMessage(), /Recent Coco conversation:/);
     recordTurn('First native question.', 'Native reply 1.');
 

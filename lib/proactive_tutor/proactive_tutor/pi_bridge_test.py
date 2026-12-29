@@ -71,6 +71,29 @@ def test_bridge_uses_existing_tools_and_records_turn_for_other_coco_flows(bridge
     assert tutor._chat_messages[-1] == {"role": "assistant", "content": "Done"}
 
 
+@pytest.mark.parametrize("scenario", ["everyday_support", "ai_upskilling", "student_learning"])
+def test_agent_uses_one_prompt_independent_of_tutor_scenario(bridge, scenario):
+    client, foreground, _ = bridge
+    client.headers["Authorization"] = "Bearer secret"
+    # The foreground tutor and execution sessions must expose the same complete
+    # agent prompt, regardless of the prompt used by the proactive tutor.
+    foreground.tutor_agent.prompt = "Legacy tutor instructions."
+    foreground_prompt = client.get("/agent/context").json()["instructions"]
+    response = client.post(
+        "/agent/sessions/unified-prompt",
+        json={"model": "configured/model", "scenario": scenario},
+    )
+    assert response.status_code == 200
+    instructions = response.json()["instructions"]
+    assert instructions == foreground_prompt == pi_bridge.AGENT_SYSTEM_PROMPT
+    assert "Legacy tutor instructions." not in instructions
+    assert "Tools and permissions" in instructions
+    assert "AI fluency coaching" in instructions
+    assert "<four_d_dimension>" in instructions
+    assert "<teaching_depth>" in instructions
+    assert "ai_tools_context" not in instructions
+
+
 def test_completion_preserves_tools_and_streaming_while_using_configured_model(
     bridge, monkeypatch
 ):

@@ -197,7 +197,7 @@ describe('ObservationBubble controls', () => {
     );
   });
 
-  it('offers only Run with Coco for delegation', () => {
+  it('offers Run with Coco for delegation without selected tools', () => {
     const onRun = jest.fn();
     render(
       <ObservationBubble
@@ -212,10 +212,8 @@ describe('ObservationBubble controls', () => {
             title: 'Ask an AI tool',
             prompt: 'Explain this error.',
             copyText: 'Explain this error.',
-            availableTools: [
-              { id: 'chatgpt', label: 'ChatGPT', category: 'chatbot' },
-              { id: 'claude', label: 'Claude', category: 'chatbot' },
-            ],
+            targetTool: 'coco',
+            availableTools: [],
           },
         }}
       />,

@@ -111,7 +111,7 @@ export interface ObservationEvent {
  * the /suggestion/instant response from the tutor server.
  *
  *  - `content`  → `body` is a finished artifact (email, message) to copy.
- *  - `delegate` → `prompt` is handed to `targetTool` (e.g. ChatGPT) on approve.
+ *  - `delegate` → `prompt` is a task the user can run with Coco.
  *
  * `copyText` is the single field the Copy/Approve buttons place on the clipboard.
  */
@@ -137,9 +137,8 @@ export interface InstantSuggestion {
   triggerType?: string;
   interventionSource?: 'judge' | 'observer';
   /**
-   * The user's own AI tools (from their onboarding selection), so a `delegate`
-   * bubble can show one "Open" button per available tool and let the user pick
-   * which chatbot/agent to hand the prompt to. Populated by the main process.
+   * Tool labels populated by the main process. New delegation suggestions use
+   * Coco; external tool labels remain supported for older saved suggestions.
    */
   availableTools?: AiToolButton[];
 }

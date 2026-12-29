@@ -311,7 +311,7 @@ describe('instant suggestion actions', () => {
     expect(onRate).toHaveBeenCalledWith('down');
   });
 
-  it('offers only Run with Coco for delegation, without external-tool or copy actions', () => {
+  it('offers Run with Coco for delegation without selected tools', () => {
     const onChat = jest.fn();
     const onRun = jest.fn();
     render(
@@ -323,10 +323,8 @@ describe('instant suggestion actions', () => {
           title: 'Ask an AI tool',
           prompt: 'Explain this error.',
           copyText: 'Explain this error.',
-          targetTool: 'chatgpt',
-          availableTools: [
-            { id: 'chatgpt', label: 'ChatGPT', category: 'chatbot' },
-          ],
+          targetTool: 'coco',
+          availableTools: [],
         }}
         onChatAboutSuggestion={onChat}
         onRunSuggestion={onRun}

@@ -4882,6 +4882,8 @@ const PRECOMPUTE_STATUSES = new Set([
 // the suggestion never presents a stack of competing "Open" actions. Falls
 // back to the first selected tool — then ChatGPT — if that category has none.
 function buildAvailableTools(preferredId?: string | null): AiToolButton[] {
+  if (preferredId === 'coco')
+    return [{ id: 'coco', label: 'Coco', category: 'agent' }];
   const { aiTools } = readProfile();
   const resolved = resolveAiTools(aiTools, preferredId);
   const category = preferredId ? parseAiTool(preferredId)?.category : undefined;

@@ -32,7 +32,6 @@ dependencies = [
     "pynput>=1.8.1; sys_platform != 'linux'",
     "pyobjc-framework-Quartz>=10.0; sys_platform == 'darwin'",
     "redis[asyncio]>=5.0.0",
-    "pyobjc-framework-screencapturekit>=10.0 ; sys_platform == 'darwin'",
 ]
 
 [build-system]

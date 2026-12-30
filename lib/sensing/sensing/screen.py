@@ -6,11 +6,14 @@ import asyncio
 import gc
 import logging
 import os
+import subprocess
 import sys
+import tempfile
 import time
 from collections import deque
 from collections.abc import Iterable
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass
 from typing import Any, Literal
 
 import mss
@@ -18,7 +21,6 @@ from PIL import Image, ImageDraw
 from pydantic import BaseModel, Field
 from pynput import keyboard, mouse  # still synchronous
 from sensing.activity import SensingActivityMonitor
-from sensing.macos_capture import get_macos_capture
 from sensing.observer import Observer
 
 _IS_MACOS = sys.platform == "darwin"
@@ -41,6 +43,13 @@ class Update(BaseModel):
     content_type: Literal["input_text", "input_image"] = Field(
         ..., description="The type of the update"
     )
+
+
+@dataclass(frozen=True)
+class _CapturedFrame:
+    width: int
+    height: int
+    rgb: bytes
 
 
 ###############################################################################
@@ -540,13 +549,28 @@ class Screen(Observer):
         if not _IS_MACOS:
             return capture.grab(monitor)
 
-        # ScreenCaptureKit and its permission state live in sensing. Never
-        # launch a screenshot command or ask Electron to acquire frames.
-        return get_macos_capture().grab(monitor)
+        # CGWindowListCreateImage can block inside ScreenCaptureKit on recent
+        # macOS releases. A Python timeout cannot stop that native thread.
+        # Isolate acquisition in the OS screenshot utility: subprocess.run
+        # kills and reaps the child on timeout, allowing the next capture to run.
+        region = ",".join(
+            str(int(monitor[key])) for key in ("left", "top", "width", "height")
+        )
+        with tempfile.TemporaryDirectory(prefix="coco-screen-") as directory:
+            path = os.path.join(directory, "capture.png")
+            subprocess.run(
+                ["/usr/sbin/screencapture", "-x", f"-R{region}", "-t", "png", path],
+                check=True,
+                capture_output=True,
+                timeout=3.0,
+            )
+            with Image.open(path) as image:
+                rgb = image.convert("RGB")
+                return _CapturedFrame(rgb.width, rgb.height, rgb.tobytes())
 
     @staticmethod
     def _capture_current_frame(preferred_monitor: int | None):
-        """Enumerate displays and acquire fresh pixels on a worker thread."""
+        """Create, use and close the native capture context on one thread."""
         with mss.mss() as capture:
             monitors = capture.monitors[Screen._MON_START :]
             if not monitors:

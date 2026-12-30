@@ -98,15 +98,6 @@ The observer fires from three sources:
 After `sensing_idle_timeout_seconds` without system-wide keyboard, mouse, or trackpad activity (5 minutes by default), sensing enters a dormant state: screen capture, database polling, observer ticks, and progress judgments pause. It also pauses immediately when the laptop reports that the display is asleep. The first user
 input wakes sensing; the wake-up event itself is discarded so it cannot be paired with a stale pre-sleep screenshot.
 
-On macOS, sensing captures directly through ScreenCaptureKit in
-`sensing/macos_capture.py` (MSS remains the fallback before macOS 14). It does
-not launch `/usr/sbin/screencapture` or depend on Electron for screenshots.
-Background capture checks existing Screen Recording access without requesting
-consent. Missing access skips acquisition; an explicit native denial blocks
-further requests until access changes or sensing restarts. Native requests are
-serialized, timed-out requests cannot pile up, and late images are discarded
-rather than relabeled as fresh. Windows and Linux continue to use MSS.
-
 ### Usage Example
 
 ```bash

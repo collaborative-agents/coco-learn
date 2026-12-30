@@ -1,10 +1,7 @@
 import asyncio
-import subprocess
-from pathlib import Path
 from unittest.mock import AsyncMock, Mock
 
 import pytest
-from PIL import Image
 from sensing.screen import Screen
 
 
@@ -105,63 +102,16 @@ def test_capture_current_frame_reports_missing_display_and_closes_context(monkey
     context.__exit__.assert_called_once()
 
 
-def test_macos_capture_uses_native_process_and_preserves_pixels(monkeypatch):
+def test_macos_capture_uses_self_contained_backend(monkeypatch):
     monkeypatch.setattr("sensing.screen._IS_MACOS", True)
-    capture = Mock()
-    paths = []
-
-    def run(command, **kwargs):
-        assert command[:5] == [
-            "/usr/sbin/screencapture",
-            "-x",
-            "-R-100,20,100,80",
-            "-t",
-            "png",
-        ]
-        assert kwargs == {"check": True, "capture_output": True, "timeout": 3.0}
-        paths.append(Path(command[-1]))
-        # Physical dimensions can differ from the logical display rectangle.
-        Image.new("RGB", (200, 160), (10, 20, 30)).save(command[-1])
-
-    monkeypatch.setattr("sensing.screen.subprocess.run", run)
-    frame = Screen._grab_frame(
-        capture, {"left": -100, "top": 20, "width": 100, "height": 80}
-    )
-
-    assert (frame.width, frame.height) == (200, 160)
-    assert frame.rgb == bytes([10, 20, 30]) * (200 * 160)
-    capture.grab.assert_not_called()
-    assert not paths[0].parent.exists()
-
-
-@pytest.mark.parametrize(
-    "failure",
-    [
-        subprocess.TimeoutExpired("screencapture", 3),
-        subprocess.CalledProcessError(1, "screencapture"),
-    ],
-)
-def test_failed_native_capture_cleans_up_and_next_capture_can_succeed(
-    monkeypatch, failure
-):
-    monkeypatch.setattr("sensing.screen._IS_MACOS", True)
-    paths = []
-
-    def run(command, **kwargs):
-        paths.append(Path(command[-1]))
-        if len(paths) == 1:
-            raise failure
-        Image.new("RGB", (2, 2)).save(command[-1])
-
-    monkeypatch.setattr("sensing.screen.subprocess.run", run)
-    monitor = {"left": 0, "top": 0, "width": 2, "height": 2}
-
-    with pytest.raises(type(failure)):
-        Screen._grab_frame(Mock(), monitor)
-    frame = Screen._grab_frame(Mock(), monitor)
-
-    assert frame.rgb == bytes(12)
-    assert all(not path.parent.exists() for path in paths)
+    backend = Mock()
+    backend.grab.return_value = "fresh native pixels"
+    monkeypatch.setattr("sensing.screen.get_macos_capture", lambda: backend)
+    mss_capture = Mock()
+    monitor = {"left": -100, "top": 0, "width": 100, "height": 80}
+    assert Screen._grab_frame(mss_capture, monitor) == "fresh native pixels"
+    backend.grab.assert_called_once_with(monitor)
+    mss_capture.grab.assert_not_called()
 
 
 def test_non_macos_capture_uses_mss(monkeypatch):

@@ -7,6 +7,7 @@ import {
 import {
   buildFrameworkOverview,
   buildSuggestionExplanation,
+  parseStageTaskRules,
 } from './framework-overview';
 import RatingButtons from './RatingButtons';
 import { getGettingStartedArticle, gettingStartedPrompt, gettingStartedStarterPrompt } from '../../shared/getting-started';
@@ -323,6 +324,9 @@ export default function ObservationBubble({
         bubble.rawObservation,
       )
     : null;
+  const sections = suggestion?.kind === 'delegate'
+    ? parseStageTaskRules(suggestion.prompt)
+    : null;
   const label = bubble.agentWorking
     ? 'Working'
     : bubble.agentReply
@@ -442,6 +446,21 @@ export default function ObservationBubble({
             </div>
           ))}
         </div>
+      ) : sections ? (
+        <dl className="observation-bubble-text observation-suggestion-body bubble-prompt">
+          <div>
+            <dt>Stage:</dt>
+            <dd>{sections.stage}</dd>
+          </div>
+          <div>
+            <dt>Task:</dt>
+            <dd>{sections.task}</dd>
+          </div>
+          <div>
+            <dt>Rules:</dt>
+            <dd>{sections.rules}</dd>
+          </div>
+        </dl>
       ) : suggestion ? (
         <div className="observation-bubble-text observation-suggestion-body">
           {suggestion.kind === 'delegate' ? suggestion.prompt : suggestion.body}

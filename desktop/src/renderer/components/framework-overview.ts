@@ -88,10 +88,10 @@ function completeSentence(text: string): string {
   return /[.!?]$/.test(normalized) ? normalized : `${normalized}.`;
 }
 
-function parseStageTaskRules(prompt?: string): StageTaskRules | null {
+export function parseStageTaskRules(prompt?: string): StageTaskRules | null {
   if (!prompt) return null;
   const match = prompt.match(
-    /(?:^|\n)\s*Stage\s*:\s*([\s\S]*?)(?=\n\s*Task\s*:)[\s\S]*?\n\s*Task\s*:\s*([\s\S]*?)(?=\n\s*Rules\s*:)[\s\S]*?\n\s*Rules\s*:\s*([\s\S]*)$/i,
+    /^\s*Stage\s*:([\s\S]*?)\sTask\s*:([\s\S]*?)\sRules\s*:([\s\S]*)$/i,
   );
   if (!match) return null;
   const [, stage, task, rules] = match.map((part) => part.trim());

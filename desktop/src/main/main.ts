@@ -916,20 +916,27 @@ function showAdviceAvatar() {
   avatarWindow?.showInactive();
 }
 
-ipcMain.on('automatic-suggestion-response', (event, response: {observationId?: string; shown?: boolean}) => {
+ipcMain.on('automatic-suggestion-response', (event, response: {
+  observationId?: string; shown?: boolean; reason?: string; blockingObservationId?: string;
+}) => {
   if (event.sender !== avatarWindow?.webContents || !pendingAutomaticSuggestion ||
       response?.observationId !== pendingAutomaticSuggestion.advice.observationId) return;
   const { advice, receivedAt, sessionActive } = pendingAutomaticSuggestion;
   pendingAutomaticSuggestion = null;
-  if (!response.shown) return;
+  if (!response.shown) {
+    log.info(`[Suggestion] not shown id=${advice.observationId} reason=${response.reason ?? 'renderer_declined'} blocking_id=${response.blockingObservationId ?? 'none'}`);
+    return;
+  }
   if (hideAvatarMode || isObservationPaused() || activeRunnerGuide ||
       currentSessionId !== advice.sessionId || isSessionActive !== sessionActive || systemSuspended ||
       latestSuggestionObservationId !== advice.observationId ||
       interactions.movedOnSince(receivedAt)) {
+    log.info(`[Suggestion] not shown id=${advice.observationId} reason=display_state_changed`);
     avatarWindow?.webContents.send('automatic-suggestion-clear', { observationId: advice.observationId });
     return;
   }
   showAdviceAvatar();
+  log.info(`[Suggestion] shown id=${advice.observationId} surface=bubble`);
   recordAutomaticSuggestion(advice, 'bubble');
   proactive.recordAvatarSuggestion(advice);
 });
@@ -6920,12 +6927,21 @@ const startObserver = () => {
         const observationId = event.observation_id;
         latestSuggestionObservationId = observationId;
         void precomputeSuggestion(event)?.then(async (value) => {
-          const stillRelevant = () => !isObservationPaused() &&
-            !systemSuspended && !activeRunnerGuide && currentSessionId === sessionId && isSessionActive === sessionActive &&
-            latestSuggestionObservationId === observationId &&
-            shouldOfferInstantSuggestion(readProfile().scenario, event) &&
-            !interactions.movedOnSince(receivedAt);
-          if (!value || !stillRelevant()) return;
+          const rejectionReason = () => {
+            if (isObservationPaused()) return 'observation_paused';
+            if (systemSuspended) return 'system_suspended';
+            if (activeRunnerGuide) return 'lesson_open';
+            if (currentSessionId !== sessionId || isSessionActive !== sessionActive) return 'session_changed';
+            if (latestSuggestionObservationId !== observationId) return 'superseded';
+            if (!shouldOfferInstantSuggestion(readProfile().scenario, event)) return 'no_longer_eligible';
+            if (interactions.movedOnSince(receivedAt)) return 'conversation_moved_on';
+            return null;
+          };
+          const logRejection = (reason: string) =>
+            log.info(`[Suggestion] not shown id=${observationId} reason=${reason}`);
+          if (!value) return;
+          const rejected = rejectionReason();
+          if (rejected) { logRejection(rejected); return; }
           const suggestion: InstantSuggestion = value.kind === 'delegate'
             ? {...value, availableTools: buildAvailableTools(value.targetTool)} : value;
           const advice: import('../shared/automatic-suggestion').AutomaticSuggestion = {
@@ -6938,12 +6954,21 @@ const startObserver = () => {
               message: suggestion.title, notifType: 'proactive-suggestion', actionLabel: 'Show me how →',
               suggestion, observationId, status, rawObservation: advice.rawObservation, scenario: advice.scenario,
             });
-            if (shown) recordAutomaticSuggestion(advice, 'notification');
+            if (shown) {
+              log.info(`[Suggestion] shown id=${observationId} surface=notification`);
+              recordAutomaticSuggestion(advice, 'notification');
+            } else logRejection('notification_unavailable');
             return;
           }
           const target = await prepareAdviceAvatar();
-          if (!target || !stillRelevant()) return;
+          if (!target) {
+            logRejection(`avatar_unavailable hidden=${hideAvatarMode} paused=${isObservationPaused()} lesson=${Boolean(activeRunnerGuide)} onboarding=${Boolean(onboardingWindow?.isVisible())} authenticated=${hasInterfaceSession()} renderer_ready=${runnerGuideRendererReady}`);
+            return;
+          }
+          const rejectedAfterPrepare = rejectionReason();
+          if (rejectedAfterPrepare) { logRejection(rejectedAfterPrepare); return; }
           pendingAutomaticSuggestion = { advice, receivedAt, sessionActive };
+          log.info(`[Suggestion] sent to renderer id=${observationId} surface=bubble`);
           target.webContents.send('automatic-suggestion', advice);
         }).catch(error => log.warn('[Suggestion] Could not show Coco’s advice:', String(error)));
       }

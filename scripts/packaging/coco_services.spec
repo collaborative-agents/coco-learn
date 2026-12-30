@@ -72,6 +72,9 @@ WAKE_WORD_HIDDEN_IMPORTS = [
 if platform.system() == "Darwin":
     SENSING_HIDDEN_IMPORTS += [
         "Quartz",
+        "ScreenCaptureKit",
+        "CoreMedia",
+        "AppKit",
         "objc",
         "pynput",
         "pynput.keyboard",

@@ -749,7 +749,7 @@ it('shows generated advice directly in Coco’s bubble and preserves its chat/ru
   expect(sendMessage).toHaveBeenCalledWith('automatic-suggestion-response',{observationId:'automatic-1',shown:true});
   act(()=>listeners.get('automatic-suggestion')?.({...advice,observationId:'automatic-2'}));
   expect(lastBubbleState(sendMessage)?.observationId).toBe('automatic-1');
-  expect(sendMessage).toHaveBeenCalledWith('automatic-suggestion-response',{observationId:'automatic-2',shown:false});
+  expect(sendMessage).toHaveBeenCalledWith('automatic-suggestion-response',expect.objectContaining({observationId:'automatic-2',shown:false,reason:'bubble_pinned'}));
   await act(async()=>listeners.get('avatar-bubble-event')?.('run'));
   expect(sendMessage).toHaveBeenCalledWith('chat-about-suggestion',expect.objectContaining({
     execute:true,surface:'bubble',observationId:'automatic-1',suggestion:advice.suggestion,
@@ -771,5 +771,41 @@ it('keeps the onboarding bubble when automatic advice arrives', () => {
     observationId:'competing',status:'inefficient',suggestion:{kind:'content',title:'Other advice',copyText:'Other advice'},
   }));
   expect(lastBubbleState(sendMessage)).toEqual(lesson);
-  expect(sendMessage).toHaveBeenCalledWith('automatic-suggestion-response',{observationId:'competing',shown:false});
+  expect(sendMessage).toHaveBeenCalledWith('automatic-suggestion-response',expect.objectContaining({observationId:'competing',shown:false,reason:'bubble_pinned'}));
+});
+
+it.each(['none', 'enter', 'leave'])('does not block later suggestions after dismissing a hovered bubble (late event: %s)', (lateEvent) => {
+  jest.useFakeTimers();
+  const listeners = new Map<string, (value: unknown) => void>();
+  const sendMessage = jest.fn();
+  (window as any).electron = { ipcRenderer: {
+    on: (channel: string, callback: any) => {
+      listeners.set(channel, callback);
+      return () => listeners.delete(channel);
+    },
+    sendMessage,
+    invoke: jest.fn(async () => ({})),
+  } };
+  try {
+    render(<App />);
+    const advice = {
+      observationId: 'first', status: 'progress',
+      suggestion: { kind: 'content', title: 'Check the assumption', copyText: 'Verify the return rate.' },
+    };
+    act(() => listeners.get('automatic-suggestion')?.(advice));
+    act(() => listeners.get('avatar-bubble-event')?.('enter'));
+    act(() => listeners.get('avatar-bubble-event')?.('dismiss'));
+    // A disappearing Electron window may never send mouseleave. Queued
+    // pointer events must not cancel dismissal or leave an invisible blocker.
+    if (lateEvent !== 'none') act(() => listeners.get('avatar-bubble-event')?.(lateEvent));
+    act(() => jest.advanceTimersByTime(500));
+    expect(lastBubbleState(sendMessage)).toBeNull();
+    act(() => listeners.get('automatic-suggestion')?.({ ...advice, observationId: 'next' }));
+    expect(lastBubbleState(sendMessage)?.observationId).toBe('next');
+    expect(sendMessage).toHaveBeenCalledWith('automatic-suggestion-response', {
+      observationId: 'next', shown: true,
+    });
+  } finally {
+    jest.useRealTimers();
+  }
 });

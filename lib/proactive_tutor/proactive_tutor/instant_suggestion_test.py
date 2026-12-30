@@ -259,3 +259,11 @@ def test_structured_observer_report_keeps_authoritative_execution_status():
     assert json.loads(block) == report
     execution = prompt.split("<tutorial_status>\n")[1].split("\n</tutorial_status>")[0]
     assert json.loads(execution) == status
+
+
+@pytest.mark.parametrize("report", [None, {}])
+def test_missing_or_empty_report_falls_back_to_original_observation(report):
+    raw = 'Observer output with useful facts but malformed JSON: {"observation": "An outdated bundle is open"'
+    prompt = instant_suggestion._build_user_prompt(raw, None, observer_report=report)
+    assert f"<observation>\n{raw}\n</observation>" in prompt
+    assert "<observer_report>" not in prompt

@@ -72,19 +72,23 @@ observation evidence through the local `memory_mcp` server.
 
 ### Proactive suggestions
 
-The proactive assistant is built from three independent modules, each answering one question:
+The proactive assistant uses the Observer and suggestion writer:
 
 | Module | Question it answers | Where |
 |---|---|---|
-| **Observer** (multimodal VLM) | *What is the user doing?* | `segment_processor.py` (`_handle_observation` → `_observe`) |
-| **Judge** (text-only LLM) | *Should we interrupt right now, unprompted?* | `progress_detector.py` (`ProgressDetector`) |
-| **Tutor** | *What should we say?* | `lib/proactive_tutor` |
+| **Observer** (multimodal VLM) | *What is the user doing, and is there a useful opportunity?* | `segment_processor.py` (`_handle_observation` → `_observe`) |
+| **Writer** | *What useful suggestion fits, or should we abstain?* | `lib/proactive_tutor` |
 
-Before a tutoring session, the observer identifies a meaningful task and can
-offer to start a session, subject to a five-minute cooldown. During an active
-session, `--enable_judge=True` enables the Judge as a filtering layer: only a
-Judge-approved moment becomes a proactive suggestion. The Judge stops when the
-session ends.
+AI Upskilling routes concrete Observer opportunities directly to the writer;
+no Judge call or chat session is required. Code handles cooldown and display checks.
+Alongside the last three observations, the live Observer receives a separate
+`<shown_suggestions>` history of up to 50 confirmed deliveries and reactions
+from the last 24 hours. This history stays in memory for the running sensing
+process independently of the rolling observations and includes the actual
+displayed suggestion when supplied by desktop feedback. Dismissed advice
+therefore remains identifiable after its observation ages out. Missing or
+empty structured reports fall back to the original observation text for the
+writer; parse failures do not authorize an interruption.
 
 #### Observation cadence (`observer_interval_seconds`)
 

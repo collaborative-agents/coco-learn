@@ -121,3 +121,14 @@ async def test_ai_upskilling_pause_has_only_one_suggestion_route(report):
     await ai._handle_pause("current.png", "123")
     ai._handle_observation.assert_awaited_once_with(type="pause")
     ai.broadcast_pause.assert_not_called()
+
+
+def test_malformed_observer_output_preserves_raw_text_without_empty_report():
+    ai = processor()
+    raw = 'Useful observation but malformed JSON: {"observation": "The preview is outdated"'
+    ai._broadcast_observation("snapshot", raw, image_paths=["current.png"])
+    event = ai._obs_subscribers[0].get_nowait()
+    assert event["observation"] == raw
+    assert "observer_report" not in event
+    # Parsing failure must not manufacture approval to interrupt.
+    assert event["type"] == "snapshot"

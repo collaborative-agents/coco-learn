@@ -950,6 +950,7 @@ function recordAutomaticSuggestion(advice: import('../shared/automatic-suggestio
   const sensingPort = process.env.SENSING_PORT || '8080';
   void axios.post(`http://127.0.0.1:${sensingPort}/feedback`, {
     kind: 'shown', surface, observation_id: advice.observationId, status: advice.status,
+    text: chatSuggestionText(suggestion),
   }, { timeout: 3000 }).catch(error => log.warn('[Feedback] Could not record suggestion:', String(error)));
 }
 ipcMain.on('runner-chat-view', (event, value: unknown) => {

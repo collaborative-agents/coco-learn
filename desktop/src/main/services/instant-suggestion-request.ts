@@ -7,6 +7,7 @@ export function buildInstantSuggestionRequest(event: SuggestionObservation, scen
     image_paths: event.image_paths?.length ? event.image_paths : null,
     task_label: event.task_label ?? null,
     scenario: event.scenario || scenario,
-    observer_report: event.observer_report,
+    observer_report: event.observer_report && Object.keys(event.observer_report).length
+      ? event.observer_report : undefined,
   };
 }

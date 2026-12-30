@@ -59,7 +59,7 @@ def _build_user_prompt(
     parts: list[str] = []
     if task_label:
         parts.append(f"<task_label>\n{task_label}\n</task_label>")
-    if observer_report is not None:
+    if observer_report:
         parts.append(
             "<observer_report>\n"
             + json.dumps(observer_report, ensure_ascii=False)

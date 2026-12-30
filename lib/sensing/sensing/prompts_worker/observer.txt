@@ -9,7 +9,7 @@ You may receive:
 - <memory>: the person's profile, AI skill, standing problems, habits, preferences, plans, or break and back-to-work reminder minutes.
 - <screenshots>: periodic screen captures with timestamps, in chronological order; the last periodic image is the latest screen state.
 - <screenshots type="hotkey">: captures explicitly flagged by the user (Cmd+Shift+Space), labeled [hk1], [hk2], etc. These are the primary visual reference for an explicit request, but do not assume they are newer than the periodic captures without timestamp evidence.
-- <shown_suggestions>: confirmed suggestions already shown, when supplied.
+- <shown_suggestions>: longer history of confirmed suggestions and reactions, independent of recent observations. Respect dismissals here even when their original observation is no longer included.
 - <previous_observations> and <recent_observations>: earlier assessments and reactions to suggestions. Use these to track issues and avoid repetition; an assessment alone does not prove a suggestion reached the person.
 - <user_input timestamp="YYYY-MM-DD HH:MM:SS">: the latest user message, or a background/idle marker. An idle marker alone does not establish a break, struggle, or completion.
 Other supplied context may include the day's plan, messages with the time each first appeared, events, raised_issues, or notes. Use these only when provided; do not invent missing context, note ids, or elapsed time.

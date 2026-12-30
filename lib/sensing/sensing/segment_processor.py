@@ -243,6 +243,8 @@ def parse_observer_report(observation: str) -> dict:
 
 
 _PROACTIVE_QUIET_SECONDS = 120.0
+_SHOWN_SUGGESTION_LIMIT = 50
+_SHOWN_SUGGESTION_RETENTION_SECONDS = 24 * 60 * 60
 
 
 def has_support_opportunity(report: dict) -> bool:
@@ -640,6 +642,9 @@ class AiTutoringProcessor(SegmentProcessor):
         # back into the observer prompt so it doesn't re-raise suggestions the
         # user dismissed or rated negatively.
         self._reactions: dict[str, str] = {}
+        # Confirmed suggestions outlive the rolling observation context. Keep
+        # compact delivery/reaction records, not the Coco conversation history.
+        self._shown_suggestions: dict[str, dict] = {}
         # Live subscribers (e.g. SSE clients on the Electron UI) that receive
         # every observation as it is produced.
         self._obs_subscribers: list[asyncio.Queue] = []
@@ -819,11 +824,12 @@ class AiTutoringProcessor(SegmentProcessor):
         event: dict = {
             "type": "opportunity" if opportunity else type_,
             "observation": observation,
-            "observer_report": report,
             "status": status,
             "ts": time.time(),
             "scenario": self._scenario,
         }
+        if report:
+            event["observer_report"] = report
         if observation_id:
             event["observation_id"] = observation_id
         if image_paths:
@@ -1106,6 +1112,9 @@ class AiTutoringProcessor(SegmentProcessor):
         recent_block = self._recent_observations_block(n=3)
         if recent_block:
             text += recent_block + "\n"
+        shown_block = self._shown_suggestions_block()
+        if shown_block:
+            text += shown_block + "\n"
         now_ts = _dt.now().strftime("%Y-%m-%d %H:%M:%S")
         if type == "pause":
             text += f'<user_input timestamp="{now_ts}">(The user has been idle.)</user_input>'
@@ -1257,7 +1266,9 @@ class AiTutoringProcessor(SegmentProcessor):
         """Use a deterministic quiet period after conversation or delivery."""
         self._last_interaction_ts = time.time()
 
-    def record_reaction(self, observation_id: str | None, kind: str) -> None:
+    def record_reaction(
+        self, observation_id: str | None, kind: str, *, text: str | None = None
+    ) -> None:
         """Record the user's reaction to a specific observation (from /feedback).
 
         A later ``shown`` never overwrites an explicit accept/decline already
@@ -1268,12 +1279,75 @@ class AiTutoringProcessor(SegmentProcessor):
         if kind == "shown":
             self.note_interaction("suggestion_shown")
         prev = self._reactions.get(observation_id)
+        self._remember_shown_suggestion(observation_id, kind, text=text)
         if kind == "shown" and prev in self._TERMINAL_REACTIONS:
+            return
+        if kind == "abstain" and prev in self._CONFIRMED_REACTIONS:
             return
         self._reactions[observation_id] = kind
         # Bound memory — drop oldest insertions if the map grows large.
         while len(self._reactions) > 200:
             self._reactions.pop(next(iter(self._reactions)))
+
+    _CONFIRMED_REACTIONS = {"shown", "dismiss", "engage", "thumbs_up", "thumbs_down"}
+
+    def _remember_shown_suggestion(
+        self, observation_id: str, kind: str, *, text: str | None
+    ) -> None:
+        if kind not in self._CONFIRMED_REACTIONS:
+            return
+        history = getattr(self, "_shown_suggestions", {})
+        self._shown_suggestions = history
+        now = time.time()
+        entry = history.get(observation_id)
+        if entry is None:
+            earlier = next(
+                (item["obs"] for item in reversed(getattr(self, "_observation_history", []))
+                 if item.get("observation_id") == observation_id),
+                "",
+            )
+            # Late dismissals may arrive after the original observation aged
+            # out. Their existing feedback text can still identify its context.
+            report = parse_observer_report(earlier or (text or ""))
+            entry = {"observation_id": observation_id, "confirmed_at": now,
+                     "reaction_at": now, "outcome": kind}
+            for field in ("issue", "user_intent", "observation"):
+                value = report.get(field)
+                if isinstance(value, str) and value.strip():
+                    entry[field] = value[:300]
+        if kind == "shown" and text:
+            entry["suggestion"] = text[:1200]
+        if kind != "shown" or entry["outcome"] == "shown":
+            entry["outcome"] = kind
+            entry["reaction_at"] = now
+        history.pop(observation_id, None)
+        history[observation_id] = entry
+        self._prune_shown_suggestions()
+
+    def _prune_shown_suggestions(self) -> None:
+        history = getattr(self, "_shown_suggestions", {})
+        cutoff = time.time() - _SHOWN_SUGGESTION_RETENTION_SECONDS
+        for observation_id, entry in list(history.items()):
+            if entry["reaction_at"] < cutoff:
+                del history[observation_id]
+        while len(history) > _SHOWN_SUGGESTION_LIMIT:
+            del history[next(iter(history))]
+
+    def _shown_suggestions_block(self) -> str:
+        self._prune_shown_suggestions()
+        history = getattr(self, "_shown_suggestions", {})
+        if not history:
+            return ""
+        return (
+            "<shown_suggestions>\n"
+            "Confirmed deliveries and reactions from the last 24 hours (up to 50), "
+            "oldest first. These remain relevant after their observations leave "
+            "recent_observations. Respect dismissed/negative suggestions unless "
+            "a material change makes a distinct next step useful. Publication "
+            "and writer abstention are not proof of display.\n"
+            + json.dumps(list(history.values()), ensure_ascii=False)
+            + "\n</shown_suggestions>"
+        )
 
     _REACTION_LABEL = {
         "abstain": (

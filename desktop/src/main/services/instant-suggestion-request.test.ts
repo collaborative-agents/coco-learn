@@ -22,3 +22,12 @@ it('passes every observer field and visual reference through JSON to the writer'
   expect(request).not.toHaveProperty('ai_tools');
   expect(request).not.toHaveProperty('approved_opportunity');
 });
+
+it('preserves the raw observation instead of sending an empty parsed report', () => {
+  const observation = 'Useful facts in malformed observer JSON: {"observation": "old preview"';
+  const request = JSON.parse(JSON.stringify(buildInstantSuggestionRequest({
+    observation, observer_report: {}, image_paths: ['current.png'],
+  }, 'ai_upskilling')));
+  expect(request.observation).toBe(observation);
+  expect(request).not.toHaveProperty('observer_report');
+});

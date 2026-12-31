@@ -1,6 +1,7 @@
 import asyncio
 import os
 from collections.abc import Callable
+from dataclasses import dataclass
 from typing import cast
 
 import numpy as np
@@ -59,110 +60,111 @@ def trigger_add_buffer(action: str, buffer_actions: list[str]) -> bool:
     return False
 
 
+@dataclass(frozen=True)
+class TimedAction:
+    content: str
+    timestamp: int | None
+
+
 def merge_actions(
-    actions: list[str], enable_hotkey: bool = False
-) -> tuple[list[dict[str, str]], list[str]]:
-    """Merge adjacent keyboard and scrolling actions into a single action.
-
-    Returns:
-        Tuple of (original_actions, merged_actions) where:
-        - original_actions: List of dicts with "before" and "after" keys
-        - merged_actions: List of merged action strings
-    """
+    actions: list[TimedAction], enable_hotkey: bool = False
+) -> tuple[list[dict[str, TimedAction]], list[str]]:
+    """Preserve both endpoints of each merged action for screenshot matching."""
     original_actions, merged_actions = [], []
-    buffer_actions = []
+    buffer_actions: list[str] = []
 
-    def _merge_buffer_actions():
-        if buffer_actions and is_keyboard_action(buffer_actions[0]):  # keypress buffer
-            assert all(is_keyboard_action(action) for action in buffer_actions)
+    def _merge_buffer_actions(end: int):
+        if not buffer_actions:
+            return
+        start = end - len(buffer_actions)
+        if is_keyboard_action(buffer_actions[0]):
             original_actions.append(
-                {"before": buffer_actions[0], "after": buffer_actions[-1]}
+                {"before": actions[start], "after": actions[end - 1]}
             )
-
-            buffer_values = [get_key_input(action) for action in buffer_actions]
-            keyboard_input = compose_key_input(buffer_values)
+            keyboard_input = compose_key_input([get_key_input(a) for a in buffer_actions])
             merged_actions.append(f"key_press('{keyboard_input}')")
-        elif buffer_actions and is_scroll_action(buffer_actions[0]):  # scroll buffer
-            assert all(is_scroll_action(action) for action in buffer_actions)
-            for ba in buffer_actions:
-                if len(merged_actions) == 0 or ba != merged_actions[-1]:
-                    original_actions.append({"before": ba, "after": ba})
-                    merged_actions.append(ba)
+        else:
+            for event in actions[start:end]:
+                if not merged_actions or event.content != merged_actions[-1]:
+                    original_actions.append({"before": event, "after": event})
+                    merged_actions.append(event.content)
+                else:
+                    original_actions[-1]["after"] = event
         buffer_actions.clear()
 
-    for action in actions:
-        close_buffer_flag = trigger_close_buffer(
-            action, buffer_actions, enable_hotkey=enable_hotkey
-        )
-        if close_buffer_flag:
-            _merge_buffer_actions()
-
-        add_buffer_flag = trigger_add_buffer(action, buffer_actions)
-        if add_buffer_flag:
+    for index, event in enumerate(actions):
+        action = event.content
+        if trigger_close_buffer(action, buffer_actions, enable_hotkey=enable_hotkey):
+            _merge_buffer_actions(index)
+        if trigger_add_buffer(action, buffer_actions):
             buffer_actions.append(action)
         else:
             merged_actions.append(action)
-            original_actions.append({"before": action, "after": action})
+            original_actions.append({"before": event, "after": event})
 
-    _merge_buffer_actions()
-
+    _merge_buffer_actions(len(actions))
     return original_actions, merged_actions
 
 
-def find_screenshot(
-    screenshot_paths: list[str], action: str, suffix: str
-) -> tuple[str | None, list[str]]:
-    """Find the screenshot path for the given action and suffix.
-    Return the screenshot path (or None if not found) and the remaining screenshot paths."""
-    for i, sp in enumerate(screenshot_paths):
-        if action in sp and sp.endswith(suffix):
-            return screenshot_paths[i], screenshot_paths[:i] + screenshot_paths[i + 1 :]
-    return None, screenshot_paths
-
-
-def get_states(
-    actions: list[dict], screenshot_dir: str, is_windows: bool = False
-) -> list[dict[str, str | None]]:
-    """Get before/after states (screenshots) associate with each action."""
-    if not os.path.isdir(screenshot_dir):
-        logger.warning(f"Screenshot directory does not exist: {screenshot_dir}")
-        return [{"before": None, "after": None} for _ in actions]
-
-    screenshot_paths = sorted(
-        os.listdir(screenshot_dir), key=lambda x: x.split("_")[0]
-    )  # sort by timestamp
-    screenshot_paths = [os.path.join(screenshot_dir, p) for p in screenshot_paths]
-
-    if not screenshot_paths:
-        logger.warning(f"No screenshots found in {screenshot_dir}")
-        return [{"before": None, "after": None} for _ in actions]
-
-    states = []
-    for action_dict in actions:
-        suffix_before = (
-            "_first.jpg" if is_keyboard_action(action_dict["before"]) else "_before.jpg"
-        )
-        before_path, screenshot_paths = find_screenshot(
-            screenshot_paths, action_dict["before"], suffix_before
-        )
-
-        suffix_after = (
-            "_final.jpg" if is_keyboard_action(action_dict["after"]) else "_after.jpg"
-        )
-        after_path, screenshot_paths = find_screenshot(
-            screenshot_paths, action_dict["after"], suffix_after
-        )
-        state = {"before": before_path, "after": after_path}
-        states.append(state)
-
-    return states
+# SQLite records the insertion second. Allow for the two-second mouse
+# debounce, frame acquisition and the delay before the action is persisted.
+_ACTION_TOLERANCE_SECONDS = 5
 
 
 def parse_time_from_path(path: str | None) -> float:
-    """Parse the time from the path. Returns 0 if path is None or unparseable."""
+    """Read capture time, never the later _save timestamp."""
     if not path:
         return 0.0
-    return float(path.split("/")[-1].split("_")[0])
+    try:
+        return float(os.path.basename(path).split("_", 1)[0])
+    except ValueError:
+        return 0.0
+
+
+def find_screenshot(candidates: list[str], action: TimedAction) -> str | None:
+    """Consume the nearest matching frame, or omit it if the timing is unknown."""
+    if action.timestamp is None:
+        return None
+    # The exact action can occur anywhere in the recorded UTC second.
+    target = action.timestamp + 0.5
+    matches = (
+        (abs(captured - target), captured, path)
+        for path in candidates
+        if (captured := parse_time_from_path(path)) > 0
+        and abs(captured - target) <= _ACTION_TOLERANCE_SECONDS
+    )
+    best = min(matches, default=None)
+    if best is None:
+        return None
+    path = best[2]
+    candidates.remove(path)
+    return path
+
+
+def get_states(
+    actions: list[dict[str, TimedAction]], screenshot_dir: str
+) -> list[dict[str, str | None]]:
+    """Index screenshots by exact action and phase, then match by capture time."""
+    by_tag: dict[str, list[str]] = {}
+    if os.path.isdir(screenshot_dir):
+        for name in os.listdir(screenshot_dir):
+            _, _, tag = name.partition("_")
+            # Both legacy <time>_<tag> and <time>_save<ns>_<tag> are supported.
+            if tag.startswith("save"):
+                tag = tag.partition("_")[2]
+            by_tag.setdefault(tag, []).append(os.path.join(screenshot_dir, name))
+
+    states = []
+    for endpoints in actions:
+        state = {}
+        for phase, event in endpoints.items():
+            suffix = phase
+            if is_keyboard_action(event.content):
+                suffix = "first" if phase == "before" else "final"
+            tag = f"{event.content}_{suffix}.jpg"
+            state[phase] = find_screenshot(by_tag.get(tag, []), event)
+        states.append(state)
+    return states
 
 
 def measure_time_from_states(states: list[dict]) -> list[dict]:
@@ -691,7 +693,7 @@ class Streamer:
     # Database helpers
     # ------------------------------------------------------------------
 
-    def _load_new_actions_from_db(self) -> tuple[list[str], list[int]]:
+    def _load_new_actions_from_db(self) -> tuple[list[TimedAction], list[int]]:
         if not os.path.exists(self.db_path):
             logger.info(f"Database file does not exist yet: {self.db_path}")
             return [], []
@@ -700,22 +702,29 @@ class Streamer:
             engine = create_engine(f"sqlite:///{self.db_path}")
 
             with engine.connect() as connection:
-                table_check = text(
-                    "SELECT name FROM sqlite_master WHERE type='table' AND name='observations'"
-                )
-                result = connection.execute(table_check)
-                if not result.fetchone():
+                columns = {
+                    row.name
+                    for row in connection.execute(text("PRAGMA table_info(observations)"))
+                }
+                if not columns:
                     logger.info("observations table does not exist yet")
                     return [], []
 
+                # Keep untimed actions readable without guessing a screenshot.
+                action_time = (
+                    "CAST(strftime('%s', created_at) AS INTEGER)"
+                    if "created_at" in columns
+                    else "NULL"
+                )
+                select_actions = f"SELECT id, content, {action_time} AS action_time FROM observations "
                 if self.periodic_delete:
-                    query = text("SELECT id, content FROM observations ORDER BY id")
+                    query = text(select_actions + "ORDER BY id")
                     rows = connection.execute(query).all()
                     logger.info(f"Total {len(rows)} actions from database")
                 else:
                     query = text(
-                        "SELECT id, content FROM observations "
-                        "WHERE id > :last_id AND content_type = 'input_text' "
+                        select_actions
+                        + "WHERE id > :last_id AND content_type = 'input_text' "
                         "ORDER BY id"
                     )
                     rows = connection.execute(
@@ -724,7 +733,7 @@ class Streamer:
                     logger.info(f"Loaded {len(rows)} actions from database")
 
             if rows:
-                actions = [row.content for row in rows]
+                actions = [TimedAction(row.content, row.action_time) for row in rows]
                 observation_ids = [row.id for row in rows]
                 if not self.periodic_delete:
                     self._last_processed_id_tmp = observation_ids[-1]

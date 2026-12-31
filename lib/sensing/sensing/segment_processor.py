@@ -40,6 +40,10 @@ from sensing.language import ActionNode, SequenceNode, annotate_high_level_nodes
 
 logger = init_logger(__name__)
 
+# Rolling activity frames should cover at most one minute of recent work.
+# Screenshots explicitly attached by the user are handled separately.
+_MAX_SNAPSHOT_AGE_SECONDS = 60
+
 # ---------------------------------------------------------------------------
 # Local Snapshot type (was imported from proactive_tutor.tutor_types)
 # ---------------------------------------------------------------------------
@@ -878,10 +882,11 @@ class AiTutoringProcessor(SegmentProcessor):
             await self._handle_user_prompt(
                 user_text=user_text, image_path=image_path, timestamp=timestamp
             )
-        elif type == "snapshot":
+        elif type == "snapshot" and segments and segments[-1]:
+            last = segments[-1][-1]
             await self._handle_snapshot(
-                image_path=segments[-1][-1]["state_str"]["after"] if segments else None,
-                timestamp=str(segments[-1][-1]["timestamp"]) if segments else None,
+                image_path=last["state_str"]["after"],
+                timestamp=str(last["time_info"]["after"]),
             )
 
     async def close(self) -> None:
@@ -1361,7 +1366,22 @@ class AiTutoringProcessor(SegmentProcessor):
             )
             self.snapshot_buffer.obs_history.clear()
         n = self._image_num
-        snaps = self.snapshot_buffer.history(n)
+        # A correctly matched action can still have waited through sleep or
+        # a long Observer call. Check age at consumption, not just at capture.
+        now = time.time()
+        snaps = []
+        expired = []
+        for snap in self.snapshot_buffer.history(n):
+            try:
+                captured = float(snap.timestamp)
+            except (ValueError, TypeError):
+                captured = 0.0
+            if 0 <= now - captured <= _MAX_SNAPSHOT_AGE_SECONDS:
+                snaps.append(snap)
+            else:
+                expired.append(snap.image_path)
+        self._cleanup_consumed_screenshots(expired)
+        snaps.sort(key=lambda snap: float(snap.timestamp))
         if snaps:
             snap_lines = "\n".join(
                 f"  [{s.timestamp}] Screenshot {i + 1} of {len(snaps)}"

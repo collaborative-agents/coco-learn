@@ -1,10 +1,8 @@
 import asyncio
-import subprocess
-from pathlib import Path
+import sys
 from unittest.mock import AsyncMock, Mock
 
 import pytest
-from PIL import Image
 from sensing.screen import Screen
 
 
@@ -66,7 +64,10 @@ def test_capture_current_frame_selects_monitor_and_closes_context(
     )
     monkeypatch.setattr("sensing.screen.time.time", lambda: 123.0)
 
-    assert Screen._capture_current_frame(preferred) == ("live pixels", 123.0)
+    assert Screen.__new__(Screen)._capture_current_frame(preferred) == (
+        "live pixels",
+        123.0,
+    )
     capture.grab.assert_called_once_with(monitors[expected - 1])
     context.__exit__.assert_called_once()
 
@@ -99,69 +100,23 @@ def test_capture_current_frame_reports_missing_display_and_closes_context(monkey
     monkeypatch.setattr("sensing.screen.mss.mss", lambda: context)
 
     with pytest.raises(RuntimeError, match="No active display"):
-        Screen._capture_current_frame(None)
+        Screen.__new__(Screen)._capture_current_frame(None)
 
     capture.grab.assert_not_called()
     context.__exit__.assert_called_once()
 
 
-def test_macos_capture_uses_native_process_and_preserves_pixels(monkeypatch):
+def test_legacy_macos_capture_uses_self_contained_backend(monkeypatch):
+    monkeypatch.setitem(sys.modules, "ScreenCaptureKit", object())
     monkeypatch.setattr("sensing.screen._IS_MACOS", True)
-    capture = Mock()
-    paths = []
-
-    def run(command, **kwargs):
-        assert command[:5] == [
-            "/usr/sbin/screencapture",
-            "-x",
-            "-R-100,20,100,80",
-            "-t",
-            "png",
-        ]
-        assert kwargs == {"check": True, "capture_output": True, "timeout": 3.0}
-        paths.append(Path(command[-1]))
-        # Physical dimensions can differ from the logical display rectangle.
-        Image.new("RGB", (200, 160), (10, 20, 30)).save(command[-1])
-
-    monkeypatch.setattr("sensing.screen.subprocess.run", run)
-    frame = Screen._grab_frame(
-        capture, {"left": -100, "top": 20, "width": 100, "height": 80}
-    )
-
-    assert (frame.width, frame.height) == (200, 160)
-    assert frame.rgb == bytes([10, 20, 30]) * (200 * 160)
-    capture.grab.assert_not_called()
-    assert not paths[0].parent.exists()
-
-
-@pytest.mark.parametrize(
-    "failure",
-    [
-        subprocess.TimeoutExpired("screencapture", 3),
-        subprocess.CalledProcessError(1, "screencapture"),
-    ],
-)
-def test_failed_native_capture_cleans_up_and_next_capture_can_succeed(
-    monkeypatch, failure
-):
-    monkeypatch.setattr("sensing.screen._IS_MACOS", True)
-    paths = []
-
-    def run(command, **kwargs):
-        paths.append(Path(command[-1]))
-        if len(paths) == 1:
-            raise failure
-        Image.new("RGB", (2, 2)).save(command[-1])
-
-    monkeypatch.setattr("sensing.screen.subprocess.run", run)
-    monitor = {"left": 0, "top": 0, "width": 2, "height": 2}
-
-    with pytest.raises(type(failure)):
-        Screen._grab_frame(Mock(), monitor)
-    frame = Screen._grab_frame(Mock(), monitor)
-
-    assert frame.rgb == bytes(12)
-    assert all(not path.parent.exists() for path in paths)
+    backend = Mock()
+    backend.grab.return_value = "fresh native pixels"
+    monkeypatch.setattr("sensing.screen.get_macos_capture", lambda: backend)
+    mss_capture = Mock()
+    monitor = {"left": -100, "top": 0, "width": 100, "height": 80}
+    assert Screen._grab_frame(mss_capture, monitor) == "fresh native pixels"
+    backend.grab.assert_called_once_with(monitor)
+    mss_capture.grab.assert_not_called()
 
 
 def test_non_macos_capture_uses_mss(monkeypatch):
@@ -171,3 +126,34 @@ def test_non_macos_capture_uses_mss(monkeypatch):
 
     assert Screen._grab_frame(capture, monitor) is capture.grab.return_value
     capture.grab.assert_called_once_with(monitor)
+
+
+def test_stream_used_for_inspection_hotkey_and_after_frame(monkeypatch):
+    screen = Screen.__new__(Screen)
+    screen._streams = Mock()
+    screen._streams.current.return_value = ("stream pixels", 123.0)
+    screen._grab_frame = Mock(side_effect=AssertionError("unexpected one-shot"))
+    screen._last_active_click_monitor_idx = 1
+    screen._note_user_activity = Mock()
+    screen._hotkey_dir = "/tmp/hotkey"
+    screen._on_hotkey_callback = None
+    screen._save_frame = AsyncMock(return_value=("saved", "123"))
+    left = {"left": 0, "top": 0, "width": 100, "height": 100}
+    right = {"left": 100, "top": 0, "width": 100, "height": 100}
+    capture = Mock(monitors=[{}, left, right])
+    context = Mock()
+    context.__enter__ = Mock(return_value=capture)
+    context.__exit__ = Mock(return_value=False)
+    monkeypatch.setattr("sensing.screen.mss.mss", lambda: context)
+    monkeypatch.setattr(
+        "sensing.screen.mouse.Controller", lambda: Mock(position=(150, 50))
+    )
+    assert asyncio.run(screen._inspect()) == ("saved", "123")
+    screen._streams.current.assert_called_once_with(left)
+    assert asyncio.run(screen.capture_for_hotkey()) == ("saved", "123")
+    screen._streams.current.assert_called_with(right)
+    assert screen._acquire(capture, left) == ("stream pixels", 123.0)
+    screen._streams.current.side_effect = TimeoutError()
+    assert asyncio.run(screen._inspect()) == ("", "")
+    screen._grab_frame.assert_not_called()
+    capture.grab.assert_not_called()

@@ -6,14 +6,11 @@ import asyncio
 import gc
 import logging
 import os
-import subprocess
 import sys
-import tempfile
 import time
 from collections import deque
 from collections.abc import Iterable
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass
 from typing import Any, Literal
 
 import mss
@@ -21,6 +18,8 @@ from PIL import Image, ImageDraw
 from pydantic import BaseModel, Field
 from pynput import keyboard, mouse  # still synchronous
 from sensing.activity import SensingActivityMonitor
+from sensing.macos_capture import get_macos_capture
+from sensing.macos_stream import BackgroundStreams, StreamFrame
 from sensing.observer import Observer
 
 _IS_MACOS = sys.platform == "darwin"
@@ -43,13 +42,6 @@ class Update(BaseModel):
     content_type: Literal["input_text", "input_image"] = Field(
         ..., description="The type of the update"
     )
-
-
-@dataclass(frozen=True)
-class _CapturedFrame:
-    width: int
-    height: int
-    rgb: bytes
 
 
 ###############################################################################
@@ -454,7 +446,11 @@ class Screen(Observer):
         # actions that use the same buffered frame.
         unique = f"_save{time.time_ns()}" if captured_at is not None else ""
         path = os.path.join(save_dir, f"{ts}{unique}_{tag}.jpg")
-        image = Image.frombytes("RGB", (frame.width, frame.height), frame.rgb)
+        image = (
+            frame.to_image()
+            if isinstance(frame, StreamFrame)
+            else Image.frombytes("RGB", (frame.width, frame.height), frame.rgb)
+        )
 
         # Draw the cursor box at original coordinates before any resize
         if draw_box:
@@ -549,28 +545,24 @@ class Screen(Observer):
         if not _IS_MACOS:
             return capture.grab(monitor)
 
-        # CGWindowListCreateImage can block inside ScreenCaptureKit on recent
-        # macOS releases. A Python timeout cannot stop that native thread.
-        # Isolate acquisition in the OS screenshot utility: subprocess.run
-        # kills and reaps the child on timeout, allowing the next capture to run.
-        region = ",".join(
-            str(int(monitor[key])) for key in ("left", "top", "width", "height")
-        )
-        with tempfile.TemporaryDirectory(prefix="coco-screen-") as directory:
-            path = os.path.join(directory, "capture.png")
-            subprocess.run(
-                ["/usr/sbin/screencapture", "-x", f"-R{region}", "-t", "png", path],
-                check=True,
-                capture_output=True,
-                timeout=3.0,
-            )
-            with Image.open(path) as image:
-                rgb = image.convert("RGB")
-                return _CapturedFrame(rgb.width, rgb.height, rgb.tobytes())
+        # Only older macOS versions use the permission-checked MSS fallback.
+        import ScreenCaptureKit
 
-    @staticmethod
-    def _capture_current_frame(preferred_monitor: int | None):
-        """Create, use and close the native capture context on one thread."""
+        if hasattr(ScreenCaptureKit, "SCScreenshotManager"):
+            raise RuntimeError("Display streams have not started")
+        return get_macos_capture().grab(monitor)
+
+    _streams: BackgroundStreams | None = None
+
+    def _acquire(self, capture, monitor):
+        streams = self._streams
+        if streams is not None:
+            return streams.current(monitor)
+        captured_at = time.time()
+        return self._grab_frame(capture, monitor), captured_at
+
+    def _capture_current_frame(self, preferred_monitor: int | None):
+        """Enumerate displays and acquire fresh pixels on a worker thread."""
         with mss.mss() as capture:
             monitors = capture.monitors[Screen._MON_START :]
             if not monitors:
@@ -581,9 +573,7 @@ class Screen(Observer):
                     idx = Screen._mon_for(*mouse.Controller().position, monitors)
                 except Exception:
                     idx = None
-            # Record acquisition time, never the later JPEG save time.
-            captured_at = time.time()
-            return Screen._grab_frame(capture, monitors[(idx or 1) - 1]), captured_at
+            return self._acquire(capture, monitors[(idx or 1) - 1])
 
     async def _inspect(self) -> tuple[str, str]:
         """Acquire a new frame; never relabel a cached frame as current."""
@@ -648,6 +638,20 @@ class Screen(Observer):
 
     # ─────────────────────────────── main async worker
     async def _worker(self) -> None:  # overrides base class
+        streams = None
+        if _IS_MACOS:
+            import ScreenCaptureKit
+
+            if hasattr(ScreenCaptureKit, "SCScreenshotManager"):  # macOS 14+
+                streams = BackgroundStreams(self._CAPTURE_FPS)
+        self._streams = streams
+        try:
+            await self._capture_loop(streams)
+        finally:
+            if streams is not None:
+                await asyncio.to_thread(streams.close)
+
+    async def _capture_loop(self, streams: BackgroundStreams | None) -> None:
         log = logging.getLogger("Screen")
         if self.debug:
             logging.basicConfig(
@@ -660,6 +664,7 @@ class Screen(Observer):
             log.propagate = False
 
         CAP_FPS = self._CAPTURE_FPS
+        next_display_check = time.monotonic() + 10
 
         loop = asyncio.get_running_loop()
 
@@ -742,8 +747,9 @@ class Screen(Observer):
                     return
                 mon = mons[ev["mon"] - 1]
                 try:
-                    after_captured_at = time.time()
-                    aft = await self._run_in_thread(self._grab_frame, sct, mon)
+                    aft, after_captured_at = await self._run_in_thread(
+                        self._acquire, sct, mon
+                    )
                 except Exception as e:
                     logging.getLogger("sensing.screen.capture").warning(
                         "Failed to capture action after frame: %r", e
@@ -972,6 +978,8 @@ class Screen(Observer):
                             "Screen observer sleeping (%s)",
                             self._activity_monitor.reason,
                         )
+                        if streams is not None:
+                            await self._run_in_thread(streams.pause)
                         self._pending_event = None
                         if self._debounce_handle:
                             self._debounce_handle.cancel()
@@ -989,11 +997,16 @@ class Screen(Observer):
                 # started while the display slept) or after waking, since
                 # monitors may have been connected or removed meanwhile.
                 # Update in place: the handlers and self._mons share this list.
-                if not mons or was_sensing_paused:
+                if not mons or was_sensing_paused or (
+                    streams is not None and time.monotonic() >= next_display_check
+                ):
+                    next_display_check = time.monotonic() + 10
                     fresh = await self._run_in_thread(
                         self._active_monitors, self._MON_START
                     )
                     if fresh != mons:
+                        if streams is not None:
+                            await self._run_in_thread(streams.pause)
                         log.info(f"Displays changed: {len(mons)} -> {len(fresh)}")
                         async with self._frame_lock:
                             mons[:] = fresh
@@ -1012,8 +1025,19 @@ class Screen(Observer):
 
                     # Capture new frame using custom thread pool
                     try:
-                        captured_at = time.time()
-                        frame = await self._run_in_thread(self._grab_frame, sct, m)
+                        if streams is not None:
+                            frame = await self._run_in_thread(streams.latest, m)
+                            if frame is None:
+                                async with self._frame_lock:
+                                    self._frames.pop(idx, None)
+                                    self._frame_captured_at.pop(idx, None)
+                                continue
+                            if frame is old_frame:
+                                continue
+                            captured_at = frame.captured_at
+                        else:
+                            captured_at = time.time()
+                            frame = await self._run_in_thread(self._grab_frame, sct, m)
                     except Exception as e:
                         async with self._frame_lock:
                             self._frames.pop(idx, None)
@@ -1042,8 +1066,11 @@ class Screen(Observer):
 
                     frame_count += 1
 
-                    # Force garbage collection every 30 frames to prevent memory buildup
-                    if frame_count % self._MEMORY_CLEANUP_INTERVAL == 0:
+                    # Stream pixels are plain bytes, released by reference counting.
+                    if (
+                        streams is None
+                        and frame_count % self._MEMORY_CLEANUP_INTERVAL == 0
+                    ):
                         await self._run_in_thread(gc.collect)
 
                 # Check for keyboard session timeout

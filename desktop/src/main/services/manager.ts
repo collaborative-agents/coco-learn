@@ -705,6 +705,12 @@ export class ServiceManager {
     } else if (opts?.shell === true) {
       spawnOpts.shell = true;
     }
+    if (id === 'sensing-server' || id === 'tutor-server') {
+      // Keep stdin open for the child's lifetime. Even a killed Electron
+      // process closes its end of the pipe, waking the Python watchdog.
+      spawnOpts.stdio = ['pipe', 'pipe', 'pipe'];
+      spawnOpts.env.COCO_WATCH_PARENT_PIPE = '1';
+    }
     const child = spawn(command, args || [], {
       ...spawnOpts,
     });

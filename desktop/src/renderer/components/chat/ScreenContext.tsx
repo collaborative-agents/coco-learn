@@ -27,7 +27,9 @@ function ScreenIcon() {
 export function ScreenContextChip({
   text,
   onRemove,
+  suggestion,
 }: {
+  suggestion?: { title: string; execute: boolean };
   text: string;
   onRemove: () => void;
 }) {
@@ -41,18 +43,20 @@ export function ScreenContextChip({
           aria-expanded={open}
           onClick={() => setOpen((value) => !value)}
         >
-          <ScreenIcon />
-          <span className="screen-context__label">Screen context</span>
+          {suggestion ? <span aria-hidden="true">✦</span> : <ScreenIcon />}
+          <span className="screen-context__label">
+            {suggestion ? (suggestion.execute ? 'Run with Coco' : 'Suggestion') : 'Screen context'}
+          </span>
           <span className="screen-context__summary">
-            {screenContextSummary(text)}
+            {suggestion?.title ?? screenContextSummary(text)}
           </span>
           <span aria-hidden="true">{open ? '▴' : '▾'}</span>
         </button>
         <button
           type="button"
           className="screen-context__remove"
-          aria-label="Remove screen context"
-          title="Don't send screen context"
+          aria-label={suggestion ? "Remove suggestion context" : "Remove screen context"}
+          title={suggestion ? 'Remove suggestion and its screen context' : "Don't send screen context"}
           onClick={onRemove}
         >
           ×

@@ -13,7 +13,8 @@ export interface ChatSeed {
   deferUntilUserMessage?: boolean;
   /** Text to prefill in the chat composer for the user to edit and send. */
   draft?: string;
-  /** The suggestion the user chose to chat about, shown as Coco's message. */
+  /** Allow sending the attached task without an additional question. */
+  execute?: boolean;
   suggestion?: ChatSuggestion;
   /**
    * What the observer saw on screen. Sent with the user's next message as

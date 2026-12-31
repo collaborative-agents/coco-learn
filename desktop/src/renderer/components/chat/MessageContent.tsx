@@ -204,14 +204,10 @@ export function SuggestionMessage({
   suggestion,
   folded,
   onToggleFold,
-  onRun,
-  runDisabled,
 }: {
   suggestion: ChatSuggestion;
   folded: boolean;
   onToggleFold: () => void;
-  onRun?: () => void;
-  runDisabled?: boolean;
 }) {
   const detail =
     (suggestion.kind === 'delegate' ? suggestion.prompt : suggestion.body) ||
@@ -233,16 +229,6 @@ export function SuggestionMessage({
           {folded ? 'Show ▾' : 'Hide ▴'}
         </button>
       </div>
-      {onRun && (
-        <button
-          type="button"
-          style={S.exampleBtn}
-          disabled={runDisabled}
-          onClick={onRun}
-        >
-          Run with Coco
-        </button>
-      )}
       {/* Unfolded, the card shows the pop-up's two pages: why, then the action. */}
       {!folded &&
         explanation?.sentences.map((sentence, index) => (

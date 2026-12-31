@@ -8,7 +8,7 @@ import ChatComposerActions from './ChatComposerActions';
 import './ChatComposer.css';
 import AgentWorkspace from './AgentWorkspace';
 import { ScreenContextChip } from './ScreenContext';
-import type { SavedConversation } from './types';
+import type { PendingSuggestion, SavedConversation } from './types';
 import type { VoiceRecorderStatus } from '../../voice-recorder';
 import {
   captureShortcutLabel,
@@ -23,8 +23,9 @@ interface Props {
   pendingContextLabel: string | null;
   pendingContextRef: React.RefObject<string | null>;
   setPendingContextLabel: React.Dispatch<React.SetStateAction<string | null>>;
-  /** The user just opened the chat from a suggestion shown in the transcript. */
-  discussingSuggestion: boolean;
+  pendingSuggestion: PendingSuggestion | null;
+  removeSuggestion: () => void;
+  removeSuggestionScreen: () => void;
   /** Incremented to move the keyboard focus to the message box. */
   composerFocusRequest: number;
   /** Screen context to send with the next message, if any. */
@@ -65,7 +66,9 @@ export default function ChatComposer({
   pendingContextLabel,
   pendingContextRef,
   setPendingContextLabel,
-  discussingSuggestion,
+  pendingSuggestion,
+  removeSuggestion,
+  removeSuggestionScreen,
   composerFocusRequest,
   pendingScreenContext,
   clearPendingScreenContext,
@@ -282,6 +285,23 @@ export default function ChatComposer({
         style={S.composerSurface}
       >
         {draggingFiles && zone && createPortal(dropOverlay, zone)}
+        {pendingSuggestion && (
+          <ScreenContextChip
+            key={pendingSuggestion.suggestion.observationId}
+            suggestion={{
+              title: pendingSuggestion.suggestion.title,
+              execute: pendingSuggestion.execute,
+            }}
+            text={pendingSuggestion.seed}
+            onRemove={removeSuggestion}
+          />
+        )}
+        {pendingSuggestion?.screenContext && (
+          <ScreenContextChip
+            text={pendingSuggestion.screenContext}
+            onRemove={removeSuggestionScreen}
+          />
+        )}
         {pendingContextLabel && (
           <div style={S.pendingContext}>
             <span style={S.pendingContextText}>
@@ -366,7 +386,9 @@ export default function ChatComposer({
             // eslint-disable-next-line no-nested-ternary
             voiceState !== 'idle'
               ? 'Listening to your voice…'
-              : discussingSuggestion
+              : pendingSuggestion?.execute
+                ? 'Add instructions or press Send to run…'
+                : pendingSuggestion
                 ? 'Ask about this suggestion…'
                 : 'Ask Coco… (drop files or paste an image)'
           }

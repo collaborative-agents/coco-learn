@@ -943,9 +943,7 @@ ipcMain.on('automatic-suggestion-response', (event, response: {
 
 function recordAutomaticSuggestion(advice: import('../shared/automatic-suggestion').AutomaticSuggestion, surface: 'bubble' | 'notification') {
   const suggestion = toChatSuggestion(advice.suggestion, advice.observationId);
-  // Chat keeps a folded record of the one selected advice surface.
-  deliverSuggestionToChat(suggestion, true);
-  recordSuggestionWithTutor(suggestion, advice.suggestion.triggerType);
+  // Display is sensing feedback only. Chat requires an explicit user action.
   interactions.note('suggestion_shown');
   const sensingPort = process.env.SENSING_PORT || '8080';
   void axios.post(`http://127.0.0.1:${sensingPort}/feedback`, {
@@ -2638,10 +2636,6 @@ const createChatWindow = () => {
   });
 };
 
-// ── Proactive suggestions in the chat ─────────────────────────────────────────
-// Every shown suggestion is kept as a folded Coco message in the chat. It is also
-// added to the tutor's history so later replies and the Judge know about it.
-const chatSuggestions = new Map<string, ChatSuggestion>();
 // Recreates the (hidden) chat window if it is gone, so nothing is dropped.
 const sendToChat = (channel: string, payload: unknown): void => {
   createChatWindow();
@@ -2780,49 +2774,6 @@ const toChatSuggestion = (
       ? { tool: { id: tool.id, label: tool.label } }
       : {}),
   };
-};
-
-const deliverSuggestionToChat = (
-  suggestion: ChatSuggestion,
-  folded: boolean,
-): void => {
-  if (suggestion.observationId) {
-    chatSuggestions.set(suggestion.observationId, suggestion);
-  }
-  log.info(
-    `[Suggestion] Added to chat (${folded ? 'folded copy of a pop-up' : 'chat was open'}) id=${suggestion.observationId ?? '(none)'}`,
-  );
-  sendToChat('chat-suggestion', { suggestion, folded });
-};
-
-// Unfold a suggestion in the chat. It carries the suggestion itself so a chat
-// window recreated since delivery can still show it.
-const revealChatSuggestion = (observationId: string): void => {
-  sendToChat('reveal-chat-suggestion', {
-    observationId,
-    suggestion: chatSuggestions.get(observationId),
-  });
-};
-
-const recordSuggestionWithTutor = (
-  suggestion: ChatSuggestion,
-  triggerType?: string,
-): void => {
-  const tutorPort = process.env.TUTOR_PORT || '8081';
-  axios
-    .post(
-      `http://127.0.0.1:${tutorPort}/context/suggestion`,
-      {
-        text: chatSuggestionText(suggestion),
-        trigger_type: triggerType ?? null,
-      },
-      { timeout: 3000 },
-    )
-    .catch((err) => {
-      log.warn(
-        `[Suggestion] failed to record with tutor: ${(err as Error).message}`,
-      );
-    });
 };
 
 // Position a new chat window once; showing another conversation keeps the
@@ -5080,13 +5031,11 @@ ipcMain.on(
   },
 );
 
-// "Ask Coco about it": open a revealed suggestion in Coco's conversation. If it
-// isn't already in the chat, attach it and its observation as context for the
-// user's next message.
+// Stage the suggestion in the composer. The user chooses a chat before sending.
 ipcMain.removeAllListeners('chat-about-suggestion');
 ipcMain.on(
   'chat-about-suggestion',
-  async (
+  (
     _event,
     payload: {
       execute?: boolean;
@@ -5124,11 +5073,9 @@ ipcMain.on(
         .filter(Boolean)
         .join('\n\n'),
       ...(rawObservation && { screenObservation: rawObservation }),
-      deferUntilUserMessage: !payload.execute,
-      // Keep what the user just read on screen in the chat they open.
-      ...(!payload.execute && {
-        suggestion: toChatSuggestion(suggestion, payload.observationId),
-      }),
+      deferUntilUserMessage: true,
+      execute: payload.execute,
+      suggestion: toChatSuggestion(suggestion, payload.observationId),
     };
 
     if (payload.observationId) {
@@ -5155,38 +5102,11 @@ ipcMain.on(
         log.warn(`[Feedback] failed to post: ${(err as Error).message}`);
       });
 
-    // Chatting about an invite's preview accepts the invite. (The pop-up
-    // reports its own outcome.)
-    let acceptsInvite = payload.sessionInvite === true;
-    if (proactive.acceptPreview(payload.sessionInviteId)) acceptsInvite = true;
-    if (!isSessionActive) {
+    if (proactive.acceptPreview(payload.sessionInviteId) || payload.sessionInvite) {
       proactive.clearPendingObservation();
-      await createProactiveTutorSession(
-        (acceptsInvite ? pendingTaskLabel : '') || suggestion.title,
-        120,
-        'proactive_suggestion',
-        seed,
-      );
-      return;
     }
-
-    // A pop-up suggestion is already in the chat and the tutor's history, so
-    // open it there rather than attaching it again as hidden context.
-    if (!payload.execute && payload.observationId && chatSuggestions.has(payload.observationId)) {
-      // Re-send the session too, in case the chat window was recreated.
-      if (isSessionActive && currentSessionId) {
-        openChatForSession(currentSessionId, pendingTaskLabel || '');
-      } else {
-        showChatPanel();
-      }
-      revealChatSuggestion(payload.observationId);
-      return;
-    }
-    if (isSessionActive && currentSessionId) {
-      openChatForSession(currentSessionId, pendingTaskLabel || '', seed);
-    } else {
-      openDraftChat(suggestion.title, seed);
-    }
+    showChatPanel();
+    sendToChat('help-request', seed);
   },
 );
 

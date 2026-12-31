@@ -91,39 +91,22 @@ it('disables folder changes during execution and forwards Stop', async () => {
   expect(screen.getByRole('button', { name: 'Stopping…' })).toBeDisabled();
 });
 
-it('only runs a proactive suggestion after an explicit click', () => {
-  const run = jest.fn();
-  const props = {
-    suggestion: {
-      kind: 'delegate' as const,
-      title: 'Analyze the file',
-      copyText: 'Analyze sales.csv',
-    },
-    folded: false,
-    onToggleFold: jest.fn(),
-    onRun: run,
-  };
-  const { rerender } = render(
+it.each([true, false])('omits Run with Coco from chat suggestions (folded=%s)', (folded) => {
+  const toggle = jest.fn();
+  render(
     <SuggestionMessage
-      suggestion={props.suggestion}
-      folded={false}
-      onToggleFold={props.onToggleFold}
-      onRun={run}
+      suggestion={{
+        kind: 'delegate',
+        title: 'Analyze the file',
+        copyText: 'Analyze sales.csv',
+      }}
+      folded={folded}
+      onToggleFold={toggle}
     />,
   );
-  expect(run).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByRole('button', { name: 'Run with Coco' }));
-  expect(run).toHaveBeenCalledTimes(1);
-  rerender(
-    <SuggestionMessage
-      suggestion={props.suggestion}
-      folded={false}
-      onToggleFold={props.onToggleFold}
-      onRun={run}
-      runDisabled
-    />,
-  );
-  expect(screen.getByRole('button', { name: 'Run with Coco' })).toBeDisabled();
+  expect(screen.queryByRole('button', { name: 'Run with Coco' })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: folded ? /Show/ : /Hide/ }));
+  expect(toggle).toHaveBeenCalledTimes(1);
 });
 
 it('consolidates folder access and command approvals into the workspace Access control', async () => {

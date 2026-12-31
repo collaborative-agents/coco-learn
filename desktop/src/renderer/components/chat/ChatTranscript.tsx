@@ -10,7 +10,6 @@ import ChatMetrics from './ChatMetrics';
 import { ScreenContextTag } from './ScreenContext';
 import RatingButtons from '../RatingButtons';
 import { messageCopyKey } from './message-format';
-import { chatSuggestionText } from '../../../shared/chat-suggestion';
 import { extractPreviewHtml } from './html-preview';
 import { SidePanelContext } from './SidePanel';
 import {
@@ -232,16 +231,6 @@ export default function ChatTranscript({
                     suggestion={m.suggestion}
                     folded={m.folded === true}
                     onToggleFold={() => toggleSuggestionFold(m)}
-                    onRun={
-                      reviewing
-                        ? undefined
-                        : () =>
-                            void sendMessage(
-                              `Carry out this suggestion for me:\n\n${chatSuggestionText(m.suggestion!)}`,
-                              [],
-                            )
-                    }
-                    runDisabled={sending || startingNewSession}
                   />
                 )}
                 {m.suggestion &&

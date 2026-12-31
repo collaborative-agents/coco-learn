@@ -1,3 +1,4 @@
+import type { ObserverReport } from '../../shared/observer-report';
 import log from 'electron-log';
 
 export interface LLMCallMetrics {
@@ -29,9 +30,10 @@ export interface ObservationEvent {
   image_paths?: string[];
   /** "yes"/"no" — whether the user is applying AI output (discernment opportunities). */
   applying_ai_output?: string;
-  /** Marks an interruption explicitly approved by the sensing-side Judge. */
-  intervention_source?: 'judge';
-  /** Why the Judge intervened, e.g. "teaching_moment". */
+  /** Marks an opportunity selected by the Observer. */
+  intervention_source?: 'observer';
+  observer_report?: ObserverReport;
+  /** Optional coaching metadata. */
   trigger_type?: string;
   opportunity_action?: string;
   llm_metrics?: LLMCallMetrics;

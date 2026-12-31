@@ -3,8 +3,8 @@
  * a chat turn.
  *
  * An interaction is a user chat message, a finished tutor reply, or a shown
- * suggestion. Each one is reported to the sensing Judge (which then waits a
- * full struggle interval before its next check) and remembered here, so a
+ * suggestion. Each one is reported to sensing (which applies a
+ * quiet period before another proactive opportunity) and remembered here, so a
  * suggestion whose Judge event arrived before the conversation moved on can be
  * dropped instead of shown.
  */

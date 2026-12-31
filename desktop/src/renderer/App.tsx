@@ -82,6 +82,7 @@ function PetView() {
   // Once the user reveals a suggestion ("Help me with this"), the bubble is
   // pinned: it never auto-hides and can only be closed with the × button.
   const bubblePinnedRef = useRef(false);
+  const bubbleDismissingRef = useRef(false);
   // Status of the previous observation, to tell a calm status that just
   // started from one that repeats on every observer tick.
   const lastStatusRef = useRef<ObservationStatus | null>(null);
@@ -91,6 +92,11 @@ function PetView() {
   const bubbleShownRef = useRef(false);
   useEffect(() => {
     bubbleShownRef.current = bubble !== null;
+    if (!bubble) {
+      bubblePinnedRef.current = false;
+      bubbleHoverRef.current = false;
+    }
+    if (!bubble || !bubble.fadingOut) bubbleDismissingRef.current = false;
   }, [bubble]);
   useEffect(
     () => () => {
@@ -119,7 +125,7 @@ function PetView() {
   };
 
   const handleBubbleEnter = () => {
-    if (bubble?.agentReply || bubble?.agentWorking) return;
+    if (!bubble || bubbleDismissingRef.current || bubble.agentReply || bubble.agentWorking) return;
     bubbleHoverRef.current = true;
     // Cancel any pending hide / in-flight fade and bring it fully back.
     if (hideTimer.current) clearTimeout(hideTimer.current);
@@ -130,6 +136,7 @@ function PetView() {
   const handleBubbleLeave = () => {
     if (bubble?.agentReply || bubble?.agentWorking) return;
     bubbleHoverRef.current = false;
+    if (bubbleDismissingRef.current) return;
     if (bubblePinnedRef.current) return; // pinned suggestion — never re-arm hide
     if (bubble) scheduleBubbleHide(holdMsRef.current);
   };
@@ -193,13 +200,18 @@ function PetView() {
       // Keep the lesson or suggestion the reader already has open. Never
       // redirect a competing piece of advice to another desktop window.
       if (sleepingRef.current || bubblePinnedRef.current || bubbleHoverRef.current) {
-        ipc?.sendMessage('automatic-suggestion-response', { observationId: advice.observationId, shown: false });
+        ipc?.sendMessage('automatic-suggestion-response', {
+          observationId: advice.observationId, shown: false,
+          reason: sleepingRef.current ? 'sleeping' : bubblePinnedRef.current ? 'bubble_pinned' : 'bubble_hovered',
+          blockingObservationId: bubbleRef.current?.observationId,
+        });
         return;
       }
       if (hideTimer.current) clearTimeout(hideTimer.current);
       if (fadeTimer.current) clearTimeout(fadeTimer.current);
       if (pulseTimer.current) clearTimeout(pulseTimer.current);
       bubblePinnedRef.current = true;
+      bubbleDismissingRef.current = false;
       const status = advice.status in STATUS_TO_MOOD ? advice.status as ObservationStatus : 'observing';
       setBubble({ status, phrase: advice.suggestion.title, fadingOut: false,
         rawObservation: advice.rawObservation, observationId: advice.observationId,
@@ -714,10 +726,12 @@ function PetView() {
   // User explicitly dismissed the suggestion — a negative implicit-feedback
   // label (perceived as intrusive / not useful). Fade out without engaging.
   const handleDismiss = () => {
-    if (!bubble) return;
+    if (!bubble || bubbleDismissingRef.current) return;
     // Closing the reading tour continues onboarding without fading its next tip.
     if (bubble.guide?.pages && bubble.runnerTutorial) { void handleHelpMe(); return; }
     bubblePinnedRef.current = false;
+    bubbleHoverRef.current = false;
+    bubbleDismissingRef.current = true;
     if (bubble.runnerTutorial) void window.electron?.ipcRenderer.invoke('runner-action', { ...bubble.runnerTutorial, action: 'dismiss' });
     if (bubble.gettingStarted) window.electron?.ipcRenderer.sendMessage('getting-started-guide-dismiss');
     if (bubble.invite) {

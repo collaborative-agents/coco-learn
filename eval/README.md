@@ -23,7 +23,7 @@ uv run --locked --group eval python -m eval \
 
 - `--data` defaults to `/data/shaoyj/proactive-agent-human-data`. Choose a participant directory with `--persona`. Its `index.json` pairs recording and review by day.
 - Omit the range for a whole day. Omit the day too for all days in one session. A slice starts fresh at the one-based position in window close order, including withheld positions. Withheld windows never trigger model calls.
-- `--model` selects the observer and judge. The writer uses that model unless you set `--writer-model`. Repeat `--ai-tool` for each available tool. With no configured tools, the 4D prompt asks for content or abstention.
+- `--model` selects the observer. The writer uses that model unless you set `--writer-model`. Saved AI tool selections do not constrain suggestions.
 - `--out` selects the output directory. The default is a new directory under `logs/proactive/`. Existing reports and journals are protected against overwrite.
 
 ## Read the report
@@ -34,13 +34,20 @@ Click a timeline mark or use **J** and **K** to move through the filtered window
 
 - **Ground truth** uses the participant's `worth_raising`, approved and added tasks, dimensions, urgency, horizon and preferred delivery time. Linked windows retain the original raising ID. A participant can want support while rejecting every suggested task. Rejected proposals and windows the labeler never proposed are distinct. Expand the original label for its rationale and evidence.
 - **Observer** shows what the current sensing prompt flagged, including `need_support`, issue, candidate tasks and evidence. A flag can coexist with a quiet model decision.
-- **Model** shows the actual suggestion or the reason for silence, including judge evidence and writer abstentions. A 4D card shows the returned competency, teaching depth, explanation, checks, tool and content or prompt. Human support dimensions and 4D coaching competencies are separate taxonomies.
+- **Model** shows the actual suggestion or the reason for silence, including observer evidence, cooldowns and writer abstentions. A 4D card shows the returned competency, teaching depth, explanation, checks, tool and content or prompt. Human support dimensions and 4D coaching competencies are separate taxonomies.
 
 ## Replay semantics
 
 The in-process adapter follows the UserSense v2 start/ready handshake and emits one desktop activity trigger per shared window. Focus changes are bounded by the half-open window. Screen replay selects a baseline and up to two strongest adjacent RGB changes above the UserSense threshold. Only valid frames with the entire capture interval inside the window qualify. The agent never receives workflow labels, labeler observations, participant answers, or future activity. It retains recent observations and shown suggestions across the selected days.
 
-The default `ai_upskilling` mode assumes an active session. Each window closes with one observer call. The first close at or after each 120-second interval runs the progress judge. Set `--judge-seconds 0` to check every window. An approved intervention goes to the instant suggestion writer. `--scenario everyday_support` uses the desktop's actionable-status policy instead. The replay uses the current inferred intent as the task and reuses the window observation for the judge and writer. No live capture, personal memory tools, user clicks, or background timers run. A displayed suggestion is recorded as shown, without assuming the user revealed it.
+Each window closes with one observer call. In `ai_upskilling`, a concrete
+`need_support="yes"` assessment goes directly to the instant suggestion writer,
+with the complete structured observer report. There is no Judge call and no
+active-session requirement. The default 120-second cooldown starts only after a
+suggestion is shown; set `--cooldown-seconds 0` to disable it. `everyday_support`
+uses the desktop's actionable-status policy. No live capture, personal memory
+tools, user clicks, or background timers run. A displayed suggestion is recorded
+as shown without assuming the user revealed it.
 
 `decisions.jsonl` saves the UserSense prediction and an inspection trace after each shared window. The offer contains the displayed text and observer urgency, defaulting to `now` for immediate display. Interrupting a run after a completed window also produces a partial HTML report. Re-render a matching range with `--predictions path/to/decisions.jsonl` in place of `--model`. Plain UserSense v2 prediction JSONL is also accepted. Only a saved trace can restore intermediate decisions and 4D fields.
 

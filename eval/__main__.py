@@ -33,7 +33,7 @@ def options(argv=None):
         "--out", type=Path, help="New output directory under logs/ by default"
     )
     mode = parser.add_mutually_exclusive_group(required=True)
-    mode.add_argument("--model", help="Coco provider/model for observer and judge")
+    mode.add_argument("--model", help="Coco provider/model for observer and writer")
     mode.add_argument(
         "--quiet", action="store_true", help="Offline review with a silent baseline"
     )
@@ -49,7 +49,7 @@ def options(argv=None):
         default="ai_upskilling",
     )
     parser.add_argument(
-        "--judge-seconds", type=int, default=120, help="0 checks every window"
+        "--cooldown-seconds", type=int, default=120, help="Seconds between shown suggestions; 0 disables cooldown"
     )
     parser.add_argument(
         "--ai-tool", action="append", default=[], help="Repeat for each enabled tool ID"
@@ -59,11 +59,11 @@ def options(argv=None):
     if not args.day and (args.start_window != 1 or args.count is not None):
         parser.error("Choose --day for a window slice")
     if (
-        args.judge_seconds < 0
+        args.cooldown_seconds < 0
         or args.start_window < 1
         or (args.count is not None and args.count < 1)
     ):
-        parser.error("Invalid range or judge interval")
+        parser.error("Invalid range or suggestion cooldown")
     return args
 
 
@@ -114,7 +114,7 @@ def source(args):
             args.model,
             args.writer_model,
             args.scenario,
-            args.judge_seconds,
+            args.cooldown_seconds,
             args.ai_tool,
         )
         start = start_event(screen)
@@ -124,9 +124,9 @@ def source(args):
         mode = f"{args.scenario} · {args.model} · {'foreground + screen' if screen else 'foreground'}"
         if args.scenario == "ai_upskilling":
             mode += (
-                f" · judge every {args.judge_seconds}s"
-                if args.judge_seconds
-                else " · judge each window"
+                f" · suggestion cooldown {args.cooldown_seconds}s"
+                if args.cooldown_seconds
+                else " · no suggestion cooldown"
             )
         if args.writer_model:
             mode += f" · writer {args.writer_model}"

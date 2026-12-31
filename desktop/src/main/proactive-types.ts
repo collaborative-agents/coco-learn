@@ -1,3 +1,4 @@
+import type { ObserverReport } from '../shared/observer-report';
 import type { ChatSuggestion } from '../shared/chat-suggestion';
 import type {
   AiToolButton,
@@ -12,7 +13,8 @@ export interface ChatSeed {
   deferUntilUserMessage?: boolean;
   /** Text to prefill in the chat composer for the user to edit and send. */
   draft?: string;
-  /** The suggestion the user chose to chat about, shown as Coco's message. */
+  /** Allow sending the attached task without an additional question. */
+  execute?: boolean;
   suggestion?: ChatSuggestion;
   /**
    * What the observer saw on screen. Sent with the user's next message as
@@ -38,7 +40,7 @@ export interface InstantSuggestion {
   why?: string;
   check?: string;
   triggerType?: string;
-  interventionSource?: 'judge' | 'observer';
+  interventionSource?: 'observer';
 }
 
 export interface SuggestionObservation {
@@ -48,7 +50,8 @@ export interface SuggestionObservation {
   task_label?: string;
   scenario?: string;
   image_paths?: string[];
-  intervention_source?: 'judge';
+  intervention_source?: 'observer';
+  observer_report?: ObserverReport;
   trigger_type?: string;
   opportunity_action?: string;
   teaching_depth?: 'introduce' | 'reinforce' | 'deepen' | 'not_applicable';

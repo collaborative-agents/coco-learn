@@ -1,44 +1,36 @@
+import type { ObserverReport } from '../../shared/observer-report';
+
 export interface InterventionEvent {
   status?: string;
   type?: string;
-  intervention_source?: string;
+  observer_report?: ObserverReport;
 }
 
 const ACTIONABLE_STATUSES = new Set([
-  'stuck',
-  'mistake',
-  'inefficient',
-  'ai_struggle',
-  'discernment_opportunity',
+  'stuck', 'mistake', 'inefficient', 'ai_struggle', 'discernment_opportunity',
 ]);
 
 export function isActionableObservation(event: InterventionEvent): boolean {
   return Boolean(event.status && ACTIONABLE_STATUSES.has(event.status));
 }
 
-export function isJudgeApprovedIntervention(event: InterventionEvent): boolean {
-  if (event.intervention_source === 'judge') return true;
-  // Compatibility with a sensing process started just before this desktop
-  // update: these two event types are emitted only by ProgressDetector._fire.
-  return event.type === 'struggle' || event.type === 'discernment_opportunity';
-}
-
-/**
- * AI Upskilling surfaces Judge-approved opportunities during productive work
- * as well as friction, whether or not a Coco chat session exists.
- */
+/** Sensing applies evidence and cooldown checks; progress can contain support. */
 export function shouldOfferInstantSuggestion(
   scenario: string,
-  _sessionActive: boolean,
   event: InterventionEvent,
 ): boolean {
-  if (scenario === 'ai_upskilling') return isJudgeApprovedIntervention(event);
-  return isActionableObservation(event);
+  if (scenario !== 'ai_upskilling') return isActionableObservation(event);
+  const report = event.observer_report;
+  const evidence = report?.evidence;
+  return event.type === 'opportunity' && report?.need_support === 'yes' &&
+    Array.isArray(report.candidate_tasks) &&
+    report.candidate_tasks.some(task => typeof task === 'string' && task.trim()) &&
+    (typeof evidence === 'string' ? Boolean(evidence.trim()) :
+      Array.isArray(evidence) && evidence.some(item => typeof item === 'string' && item.trim()));
 }
 
-/** Progress remains in activity history without interrupting the user. */
 export function shouldSurfaceObservation(event: InterventionEvent, scenario?: string): boolean {
-  // Raw classifications are context for the Judge, not another help popup.
+  // AI Upskilling shows the writer's useful advice, never a generic help button.
   if (scenario === 'ai_upskilling') return false;
   return event.status !== 'progress';
 }

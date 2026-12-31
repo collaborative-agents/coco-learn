@@ -233,6 +233,36 @@ def _extract_json_block(text: str) -> str | None:
     return brace.group(0) if brace else None
 
 
+def parse_observer_report(observation: str) -> dict:
+    """Keep the complete structured report, including nested support fields."""
+    try:
+        report = json.loads(_extract_json_block(observation) or "")
+    except (ValueError, TypeError):
+        return {}
+    return report if isinstance(report, dict) else {}
+
+
+_PROACTIVE_QUIET_SECONDS = 120.0
+_SHOWN_SUGGESTION_LIMIT = 50
+_SHOWN_SUGGESTION_RETENTION_SECONDS = 24 * 60 * 60
+
+
+def has_support_opportunity(report: dict) -> bool:
+    """Validate an actionable observer decision without another model call."""
+    tasks = report.get("candidate_tasks")
+    evidence = report.get("evidence")
+    return (
+        report.get("need_support") == "yes"
+        and isinstance(tasks, list)
+        and any(isinstance(task, str) and task.strip() for task in tasks)
+        and (
+            isinstance(evidence, str) and bool(evidence.strip())
+            or isinstance(evidence, list)
+            and any(isinstance(item, str) and item.strip() for item in evidence)
+        )
+    )
+
+
 # Sentinel strings the observer prompts emit when nothing's wrong. Compared
 # case-insensitively against the field value after stripping punctuation.
 _STUCK_NEGATIVE = {"not stuck", ""}
@@ -597,15 +627,13 @@ class AiTutoringProcessor(SegmentProcessor):
         self._memory_session_id: str | None = None
         # Per-session observer prompt (can be updated via set_scenario).
         self._observer_prompt: str = _load_observer_prompt(scenario)
-        # Ring buffer of recent observer outputs for the text-only progress
-        # judge. Each entry: {"ts": float, "type": str, "obs": str,
+        # Recent observer outputs and confirmed user reactions. Each entry: {"ts": float, "type": str, "obs": str,
         # "observation_id": str}.
         self._observation_history: deque[dict] = deque(maxlen=20)
         # Optional training-data recorder (set by the server at startup). Logs
         # each observer call so decisions can be linked back to observer I/O.
         self._recorder: TrainingRecorder | None = None
-        # observation_id of the most recent observer call, so the judge can
-        # reference the fresh "progress_check" observation it just triggered.
+        # Identity of the most recent observer call for delivery feedback.
         self._last_observation_id: str | None = None
         # Screenshot retained briefly for the eager instant-suggestion request.
         self._last_observation_image_paths: list[str] = []
@@ -614,6 +642,9 @@ class AiTutoringProcessor(SegmentProcessor):
         # back into the observer prompt so it doesn't re-raise suggestions the
         # user dismissed or rated negatively.
         self._reactions: dict[str, str] = {}
+        # Confirmed suggestions outlive the rolling observation context. Keep
+        # compact delivery/reaction records, not the Coco conversation history.
+        self._shown_suggestions: dict[str, dict] = {}
         # Live subscribers (e.g. SSE clients on the Electron UI) that receive
         # every observation as it is produced.
         self._obs_subscribers: list[asyncio.Queue] = []
@@ -627,6 +658,7 @@ class AiTutoringProcessor(SegmentProcessor):
         # Timestamp of the last task_suggested event; used to rate-limit
         # pre-session prompts so the user isn't pinged every observation cycle.
         self._last_suggestion_ts: float = 0.0
+        self._last_interaction_ts: float = 0.0
         # Observation generation mutates shared snapshot/history state. Keep
         # calls serialized while running the blocking model request off the
         # FastAPI event loop so local health checks remain responsive.
@@ -681,7 +713,7 @@ class AiTutoringProcessor(SegmentProcessor):
         it is written to a new file in the user-data dir and used as the observer
         prompt, overriding the scenario default. Only the OBSERVER is customized;
         the tutor server is still told the base ``scenario`` below so its
-        diagnostic/tutor and the judge prompts load normally.
+        diagnostic/tutor prompts load normally.
         """
         self._scenario = scenario
         if custom_observer_prompt:
@@ -716,7 +748,7 @@ class AiTutoringProcessor(SegmentProcessor):
 
         Active sessions enable task-completion signals and conversation context.
         Legacy scenarios also use this flag for session invitations; AI
-        Upskilling opportunities are judged independently of the flag.
+        Upskilling opportunities are assessed independently of the flag.
         """
         self._session_active = active
         if not active:
@@ -751,25 +783,23 @@ class AiTutoringProcessor(SegmentProcessor):
         observation_id: str | None = None,
         llm_metrics: dict | None = None,
         image_paths: list[str] | None = None,
-        intervention_source: str | None = None,
-        trigger_type: str | None = None,
-        teaching_depth: str | None = None,
-        opportunity_action: str | None = None,
     ) -> None:
         if not self._obs_subscribers:
             return
-        # Pause / struggle events are mechanical signals that the user is stuck —
-        # bypass the JSON classifier (the observation text for these may not even
-        # be JSON, e.g. the prefixed "[Struggle trigger — …]" string from
-        # ProgressDetector._fire).
-        if type_ == "discernment_opportunity":
-            status = "discernment_opportunity"
-        elif type_ in ("pause", "struggle"):
+        report = parse_observer_report(observation)
+        # An idle callback is a capture trigger, not evidence of struggle.
+        status = _classify_observation_status(
+            self._scenario, observation, session_active=self._session_active
+        )
+        if type_ == "pause" and self._scenario != "ai_upskilling":
             status = "stuck"
-        else:
-            status = _classify_observation_status(
-                self._scenario, observation, session_active=self._session_active
-            )
+        opportunity = (
+            self._scenario == "ai_upskilling"
+            and type_ in {"snapshot", "pause"}
+            and bool(image_paths)
+            and has_support_opportunity(report)
+            and time.time() - getattr(self, "_last_interaction_ts", 0.0) >= _PROACTIVE_QUIET_SECONDS
+        )
 
         # Extract a human-readable task label from every observation so the
         # Electron main process can show it in the "start a session?" prompt
@@ -777,7 +807,7 @@ class AiTutoringProcessor(SegmentProcessor):
         task_label = _extract_task_label(observation)
 
         # Legacy modes retain observer-owned session invitations. AI Upskilling
-        # uses the Judge's concrete opportunity decision regardless of sessions.
+        # routes concrete observer opportunities independently of chat registration.
         if (
             self._scenario != "ai_upskilling"
             and not self._session_active
@@ -792,12 +822,14 @@ class AiTutoringProcessor(SegmentProcessor):
         applying_ai_output = _extract_applying_ai_output(observation)
 
         event: dict = {
-            "type": type_,
+            "type": "opportunity" if opportunity else type_,
             "observation": observation,
             "status": status,
             "ts": time.time(),
             "scenario": self._scenario,
         }
+        if report:
+            event["observer_report"] = report
         if observation_id:
             event["observation_id"] = observation_id
         if image_paths:
@@ -808,14 +840,8 @@ class AiTutoringProcessor(SegmentProcessor):
             event["task_label"] = task_label
         if applying_ai_output is not None:
             event["applying_ai_output"] = applying_ai_output
-        if intervention_source:
-            event["intervention_source"] = intervention_source
-        if trigger_type:
-            event["trigger_type"] = trigger_type
-        if teaching_depth:
-            event["teaching_depth"] = teaching_depth
-        if opportunity_action:
-            event["opportunity_action"] = opportunity_action
+        if opportunity:
+            event["intervention_source"] = "observer"
 
         for q in self._obs_subscribers:
             try:
@@ -932,7 +958,7 @@ class AiTutoringProcessor(SegmentProcessor):
         self.snapshot_buffer.obs_history.clear()
 
         # Preserve recent observations (within the last 5 minutes) so the
-        # session's first judge tick has immediate context — in particular, the
+        # observer keeps immediate context — in particular, the
         # observation that triggered the session invitation is still valid signal
         # and should not be discarded.  Older entries are dropped to prevent
         # cross-session bleed.
@@ -948,7 +974,7 @@ class AiTutoringProcessor(SegmentProcessor):
         )
         logger.info(
             f"configure_session: retained {len(self._observation_history)} recent "
-            "observation(s) from pre-session window for judge context"
+            "observation(s) for ambient context"
         )
 
         # Waking the observer resumes the same conversation without resetting it.
@@ -1029,6 +1055,11 @@ class AiTutoringProcessor(SegmentProcessor):
         obs, text, metrics = await self._handle_observation(type="pause")
         self._log(f"[PAUSE OBSERVATION] {obs}\n")
 
+        if self._scenario == "ai_upskilling":
+            # The observation stream already routes any concrete opportunity to
+            # the writer. Do not also trigger the legacy tutor-worker channel.
+            return
+
         payload = {
             "data": {
                 "data_type": "pause_detected",
@@ -1081,6 +1112,9 @@ class AiTutoringProcessor(SegmentProcessor):
         recent_block = self._recent_observations_block(n=3)
         if recent_block:
             text += recent_block + "\n"
+        shown_block = self._shown_suggestions_block()
+        if shown_block:
+            text += shown_block + "\n"
         now_ts = _dt.now().strftime("%Y-%m-%d %H:%M:%S")
         if type == "pause":
             text += f'<user_input timestamp="{now_ts}">(The user has been idle.)</user_input>'
@@ -1180,31 +1214,14 @@ class AiTutoringProcessor(SegmentProcessor):
                 list(deferred_cleanup),
             )
 
-        # Record for the progress judge's rolling history. Skip "pause" and
-        # "progress_check" events — "pause" is triggered by the judge itself
-        # and would feed back; "progress_check" is the judge's own fresh
-        # snapshot observation and should not pollute the history buffer.
-        if type not in ("pause", "progress_check"):
-            self._observation_history.append(
-                {
-                    "ts": time.time(),
-                    "type": type or "unknown",
-                    "obs": obs,
-                    "observation_id": observation_id,
-                }
-            )
-
-        # Broadcast to live subscribers (e.g. the Electron avatar UI). Carries
-        # the observation_id so the UI can echo it back in feedback (engage /
-        # dismiss) and we can join the reaction to this exact observation.
-        if type != "progress_check":
-            self._broadcast_observation(
-                type or "unknown",
-                obs,
-                observation_id=observation_id,
-                llm_metrics=metrics,
-                image_paths=suggestion_image_paths,
-            )
+        self._observation_history.append(
+            {"ts": time.time(), "type": type or "unknown", "obs": obs,
+             "observation_id": observation_id}
+        )
+        self._broadcast_observation(
+            type or "unknown", obs, observation_id=observation_id,
+            llm_metrics=metrics, image_paths=suggestion_image_paths,
+        )
         return obs, text, metrics
 
     def _user_name_context_block(self) -> str:
@@ -1245,7 +1262,13 @@ class AiTutoringProcessor(SegmentProcessor):
         "thumbs_down",
     )
 
-    def record_reaction(self, observation_id: str | None, kind: str) -> None:
+    def note_interaction(self, source: str) -> None:
+        """Use a deterministic quiet period after conversation or delivery."""
+        self._last_interaction_ts = time.time()
+
+    def record_reaction(
+        self, observation_id: str | None, kind: str, *, text: str | None = None
+    ) -> None:
         """Record the user's reaction to a specific observation (from /feedback).
 
         A later ``shown`` never overwrites an explicit accept/decline already
@@ -1253,13 +1276,78 @@ class AiTutoringProcessor(SegmentProcessor):
         """
         if not observation_id or not kind:
             return
+        if kind == "shown":
+            self.note_interaction("suggestion_shown")
         prev = self._reactions.get(observation_id)
+        self._remember_shown_suggestion(observation_id, kind, text=text)
         if kind == "shown" and prev in self._TERMINAL_REACTIONS:
+            return
+        if kind == "abstain" and prev in self._CONFIRMED_REACTIONS:
             return
         self._reactions[observation_id] = kind
         # Bound memory — drop oldest insertions if the map grows large.
         while len(self._reactions) > 200:
             self._reactions.pop(next(iter(self._reactions)))
+
+    _CONFIRMED_REACTIONS = {"shown", "dismiss", "engage", "thumbs_up", "thumbs_down"}
+
+    def _remember_shown_suggestion(
+        self, observation_id: str, kind: str, *, text: str | None
+    ) -> None:
+        if kind not in self._CONFIRMED_REACTIONS:
+            return
+        history = getattr(self, "_shown_suggestions", {})
+        self._shown_suggestions = history
+        now = time.time()
+        entry = history.get(observation_id)
+        if entry is None:
+            earlier = next(
+                (item["obs"] for item in reversed(getattr(self, "_observation_history", []))
+                 if item.get("observation_id") == observation_id),
+                "",
+            )
+            # Late dismissals may arrive after the original observation aged
+            # out. Their existing feedback text can still identify its context.
+            report = parse_observer_report(earlier or (text or ""))
+            entry = {"observation_id": observation_id, "confirmed_at": now,
+                     "reaction_at": now, "outcome": kind}
+            for field in ("issue", "user_intent", "observation"):
+                value = report.get(field)
+                if isinstance(value, str) and value.strip():
+                    entry[field] = value[:300]
+        if kind == "shown" and text:
+            entry["suggestion"] = text[:1200]
+        if kind != "shown" or entry["outcome"] == "shown":
+            entry["outcome"] = kind
+            entry["reaction_at"] = now
+        history.pop(observation_id, None)
+        history[observation_id] = entry
+        self._prune_shown_suggestions()
+
+    def _prune_shown_suggestions(self) -> None:
+        history = getattr(self, "_shown_suggestions", {})
+        cutoff = time.time() - _SHOWN_SUGGESTION_RETENTION_SECONDS
+        for observation_id, entry in list(history.items()):
+            if entry["reaction_at"] < cutoff:
+                del history[observation_id]
+        while len(history) > _SHOWN_SUGGESTION_LIMIT:
+            del history[next(iter(history))]
+
+    def _shown_suggestions_block(self) -> str:
+        self._prune_shown_suggestions()
+        history = getattr(self, "_shown_suggestions", {})
+        if not history:
+            return ""
+        return (
+            "<shown_suggestions>\n"
+            "Confirmed deliveries and reactions from the last 24 hours (up to 50), "
+            "oldest first. These remain relevant after their observations leave "
+            "recent_observations. Respect dismissed/negative suggestions unless "
+            "a material change makes a distinct next step useful. Publication "
+            "and writer abstention are not proof of display.\n"
+            + json.dumps(list(history.values()), ensure_ascii=False)
+            + "\n</shown_suggestions>"
+        )
 
     _REACTION_LABEL = {
         "abstain": (
@@ -1290,8 +1378,9 @@ class AiTutoringProcessor(SegmentProcessor):
         now = time.time()
         lines = [
             "<recent_observations>",
-            "Your last few observations and how the user reacted to the bubble each "
-            "one triggered. Do NOT re-raise a suggestion the user just DISMISSED. "
+            "Your last few observations and confirmed suggestion reactions. "
+            "An assessment is not proof of delivery; no feedback means delivery is unconfirmed. "
+            "Do NOT re-raise a suggestion the user just DISMISSED. "
             "A NEGATIVE rating means the resulting help was not useful: classify "
             'similar observations as "progress". Only re-flag after a dismissal or '
             "negative rating if the situation has materially changed (a new task, "
@@ -1308,29 +1397,19 @@ class AiTutoringProcessor(SegmentProcessor):
         return "\n".join(lines)
 
     async def _build_context_prompt(self) -> str:
-        """Fetch conversation history and problem statement from the tutor server.
-
-        Conversation history is only included when a session is active — pre-session
-        observers (used for task-suggestion notifications) should not see conversation
-        history from a previous session because no new session has been registered yet
-        and the tutor server may still hold stale state.
-        """
+        """Fetch task context and saved memory, excluding Coco chat history."""
         try:
             resp = await self._http_client.get(f"{self.tutor_url}/context")
             resp.raise_for_status()
             data = resp.json()
             problem = data.get("problem_statement", "") if self._session_active else ""
             memory = data.get("memory", "")
-            # Only inject conversation history once a session is running; pre-session
-            # observations are purely screen-based and must not carry over old chat.
-            conv = data.get("conversation_history", []) if self._session_active else []
         except Exception as e:
             logger.warning(
                 f"Could not reach tutor server for context: {e}. Using empty context."
             )
-            conv, problem, memory = [], "", ""
+            problem, memory = "", ""
 
-        conv_block = "\n".join(conv) if conv else "(no conversation history yet)"
         # Preserve the monorepo's current-task anchor for AI Upskilling. Memory
         # can personalize the observer, but must not replace the active session's
         # problem statement.
@@ -1348,10 +1427,7 @@ class AiTutoringProcessor(SegmentProcessor):
                 f"<memory>\n{memory or '(no memory yet)'}\n</memory>"
             ]
         ctx_block = "\n\n".join(context_blocks)
-        return (
-            f"{ctx_block}\n\n"
-            f"<conversation_history>\n{conv_block}\n</conversation_history>\n\n"
-        )
+        return f"{ctx_block}\n\n"
 
     def _collect_images(self, text_prompt: str) -> tuple[str, list[str]]:
         if self.snapshot_buffer.obs_history:

@@ -1008,6 +1008,57 @@ describe('deferred suggestion context', () => {
     ).not.toBeInTheDocument();
   });
 
+  it.each([true, false])('moves a staged task across chats and supports cancellation (cancel=%s)', async (cancel) => {
+    const listeners = new Map<string, (value: unknown) => void>();
+    const invoke = jest.fn(async (channel: string, _payload?: unknown) => {
+      if (channel === 'start-new-chat-session') {
+        listeners.get('session-init')?.({ sessionId: 'new', preserveDraft: false });
+        return { success: true };
+      }
+      if (channel === 'send-chat-message') return { guidance: 'Done.' };
+      return null;
+    });
+    (window as any).electron = { ipcRenderer: {
+      invoke, sendMessage: jest.fn(),
+      on: (channel: string, fn: (value: unknown) => void) => {
+        listeners.set(channel, fn);
+        return jest.fn();
+      },
+    } };
+    renderChat();
+    const open = async (sessionId: string) =>
+      act(async () => listeners.get('session-init')?.({ sessionId }));
+    await open('original');
+    const composer = () => screen.getByLabelText('Message Coco');
+    fireEvent.change(composer(), { target: { value: 'Unrelated draft' } });
+    act(() => listeners.get('help-request')?.({
+      execute: true, deferUntilUserMessage: true,
+      rawObservation: 'Run the report.', screenObservation: 'Report on screen.',
+      suggestion: { kind: 'delegate', title: 'Review totals', prompt: 'Run the report.' },
+    }));
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Start a new session' })));
+    expect(composer()).toHaveValue('');
+    expect(screen.getByText('Review totals')).toBeVisible();
+    await open('another');
+    expect(screen.getByText('Report on screen.')).toBeVisible();
+    expect(invoke).not.toHaveBeenCalledWith('send-chat-message', expect.anything());
+    if (cancel) {
+      fireEvent.change(composer(), { target: { value: 'Only this' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Remove suggestion context' }));
+      expect(screen.queryByText('Report on screen.')).toBeNull();
+      expect(composer()).toHaveValue('Only this');
+    }
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Send' })));
+    expect(invoke).toHaveBeenCalledWith('send-chat-message', expect.objectContaining({
+      sessionId: 'another',
+      userText: cancel ? 'Only this' : 'Run the report.',
+      screenContext: cancel ? undefined : 'Report on screen.',
+    }));
+    await open('original');
+    expect(composer()).toHaveValue('Unrelated draft');
+    expect(screen.queryByText('Review totals')).toBeNull();
+  });
+
   it('continues from the suggestion the user chose to chat about', async () => {
     const listeners = new Map<string, (data: unknown) => void>();
     const invoke = jest.fn(async (channel: string, _payload?: unknown) => {
@@ -1028,6 +1079,8 @@ describe('deferred suggestion context', () => {
     };
 
     renderChat();
+    expect(listeners.has('chat-suggestion')).toBe(false);
+    expect(listeners.has('reveal-chat-suggestion')).toBe(false);
     act(() => {
       listeners.get('help-request')?.({
         phrase: 'Verify the claims before you paste',
@@ -1063,9 +1116,9 @@ describe('deferred suggestion context', () => {
       expect.anything(),
     );
 
-    fireEvent.click(
-      screen.getByRole('button', { name: 'Why does this help?' }),
-    );
+    expect(screen.queryByRole('button', { name: 'Run with Coco' })).toBeNull();
+    fireEvent.change(box, { target: { value: 'Why does this help?' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
     await waitFor(() => {
       expect(invoke).toHaveBeenCalledWith(
         'send-chat-message',

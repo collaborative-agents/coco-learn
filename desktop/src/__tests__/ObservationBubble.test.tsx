@@ -25,6 +25,18 @@ describe('ObservationBubble 4D suggestion pages', () => {
     },
   };
 
+  it.each([
+    ['Stage: Payroll Task: Check totals Rules: Round up', 3],
+    ['Stage: Payroll Task: Check totals Rules:', 0],
+    ['Please check the totals.', 0],
+  ] as const)('handles prompt format %s', (prompt, count) => {
+    const suggestion = { ...bubble.suggestion!, prompt };
+    render(<ObservationBubble bubble={{ ...bubble, suggestion }} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Show me how →' }));
+    expect(screen.queryAllByRole('term')).toHaveLength(count);
+    if (!count) expect(screen.getByText(prompt)).toBeInTheDocument();
+  });
+
   it('shows the concepts before the prompt and navigates in both directions', () => {
     render(<ObservationBubble bubble={bubble} />);
 
@@ -47,9 +59,16 @@ describe('ObservationBubble 4D suggestion pages', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Show me how →' }));
 
+    expect(screen.getAllByRole('term').map((term) => term.textContent)).toEqual([
+      'Stage:', 'Task:', 'Rules:',
+    ]);
     expect(
-      screen.getByText(/Stage: You are updating payroll/),
-    ).toBeInTheDocument();
+      screen.getAllByRole('definition').map((item) => item.textContent),
+    ).toEqual([
+      'You are updating payroll.',
+      'Read the policy and update the spreadsheet.',
+      'Follow the rounding policy.',
+    ]);
     expect(
       screen.getByRole('button', { name: 'Chat with Coco' }),
     ).toBeInTheDocument();

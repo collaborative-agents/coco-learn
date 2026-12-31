@@ -162,7 +162,7 @@ def test_model_replay(recording, tmp_path, monkeypatch):
     out = tmp_path / "out"
     path = run(
         options(
-            [*recording, "--model", "test", "--judge-seconds", "0", "--out", str(out)]
+            [*recording, "--model", "test", "--cooldown-seconds", "0", "--out", str(out)]
         )
     )
     assert len(requests) == 6
@@ -216,37 +216,25 @@ def test_saved_slice(recording, tmp_path):
         run(args)
 
 
-def test_judge_clock_and_everyday_policy(monkeypatch):
-    monkeypatch.setenv("LITELLM_LOCAL_MODEL_COST_MAP", "True")
+def test_observer_decline_does_not_call_writer_or_judge(monkeypatch):
     from sensing import segment_processor
 
     from .pipeline import Coco
 
     calls = []
-
     def observe(*args, system_prompt, **kwargs):
         calls.append(system_prompt)
-        if "You are a JUDGE" in system_prompt:
-            return '{"should_intervene":false}', {}
-        return '{"status":"progress","need_support":"yes"}', {}
+        return '{"status":"progress","need_support":"no"}', {}
 
     monkeypatch.setattr(segment_processor, "_observe", observe)
-    windows = [
-        {
-            "window_id": str(i),
-            "start_ns": i * 60 * SECOND,
-            "end_ns": (i + 1) * 60 * SECOND,
-        }
-        for i in range(2)
-    ]
-    events = list(activities("p", "day-1", 0, windows, []))
+    windows = [{"window_id": "w", "start_ns": 0, "end_ns": SECOND}]
+    event = next(activities("p", "day-1", 0, windows, []))
     agent = Coco("test", None, "ai_upskilling", 120, [])
-    assert agent.handle(events[0])[1]["outcome"] == "Waiting for judge interval"
-    assert agent.handle(events[1])[1]["outcome"] == "Judge declined"
-    assert len(calls) == 3
+    assert agent.handle(event)[1]["outcome"] == "No concrete observer opportunity"
+    assert len(calls) == 1
     everyday = Coco("test", None, "everyday_support", 0, [])
-    assert everyday.handle(events[0])[1]["outcome"] == "No actionable status"
-    assert len(calls) == 4
+    assert everyday.handle(event)[1]["outcome"] == "No actionable status"
+    assert len(calls) == 2
 
 
 def test_malformed_output_is_not_a_quiet_prediction(monkeypatch):

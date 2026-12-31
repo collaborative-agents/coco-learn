@@ -17,17 +17,7 @@ Periodically captured images of the student's whiteboard. Each image corresponds
 A red box in a screenshot indicates where the student clicked most recently. Treat it as click-location metadata, not as part of the underlying interface or whiteboard content.
 </screenshots>
 
-<conversation_history>
-Prior exchanges between the student and the AI tutor, formatted as:
-[YYYY-MM-DD HH:MM:SS] [Role]: message content
 
-Example:
-[2025-01-15 10:23:11] [Tutor]: Try thinking about what happens at the boundary conditions.
-[2025-01-15 10:24:05] [Student]: Oh, so when x=0 the equation simplifies?
-[2025-01-15 10:26:30] [Tutor]: Exactly — now apply that to your next step.
-
-The history may be empty if this is the start of the session.
-</conversation_history>
 
 <user_input timestamp="YYYY-MM-DD HH:MM:SS">
 The most recent message typed by the student, if any. The timestamp indicates when it was sent.

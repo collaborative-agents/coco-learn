@@ -111,6 +111,7 @@ class DailyLearningReviewResponse(BaseModel):
 
 class InstantSuggestionRequest(BaseModel):
     observation: str
+    observer_report: dict | None = None
     image_paths: list[str] | None = None
     task_label: str | None = None
     scenario: str = "everyday_support"
@@ -564,8 +565,6 @@ async def suggestion_instant(req: InstantSuggestionRequest):
             copyText=message, noticed="Coco reported a technical problem while changing the game.",
             check="When the update is ready, check whether it looks the way you imagined.")
     observation = req.observation
-    if status:
-        observation += "\n<tutorial_status>" + json.dumps(status) + "</tutorial_status>"
     try:
         result, llm_metrics = await asyncio.to_thread(
             generate_instant_suggestion_with_metrics,
@@ -578,6 +577,8 @@ async def suggestion_instant(req: InstantSuggestionRequest):
             req.image_paths,
             tutor.curriculum_state if tutor is not None else None,
             tutor.competency_counts if tutor is not None else None,
+            observer_report=req.observer_report,
+            tutorial_status=status if isinstance(status, dict) else None,
         )
         result["llm_metrics"] = llm_metrics
         return InstantSuggestionResponse(**result)

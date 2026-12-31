@@ -1,3 +1,4 @@
+import { buildInstantSuggestionRequest } from './services/instant-suggestion-request';
 import { resetAdmin } from './admin-reset';
 import { learningIntroduction, nextLearningStep, type LearningEvent } from '../shared/learning-introduction';
 import { readLearningProgress, saveLearningProgress } from './learning-introduction-progress';
@@ -915,33 +916,39 @@ function showAdviceAvatar() {
   avatarWindow?.showInactive();
 }
 
-ipcMain.on('automatic-suggestion-response', (event, response: {observationId?: string; shown?: boolean}) => {
+ipcMain.on('automatic-suggestion-response', (event, response: {
+  observationId?: string; shown?: boolean; reason?: string; blockingObservationId?: string;
+}) => {
   if (event.sender !== avatarWindow?.webContents || !pendingAutomaticSuggestion ||
       response?.observationId !== pendingAutomaticSuggestion.advice.observationId) return;
   const { advice, receivedAt, sessionActive } = pendingAutomaticSuggestion;
   pendingAutomaticSuggestion = null;
-  if (!response.shown) return;
+  if (!response.shown) {
+    log.info(`[Suggestion] not shown id=${advice.observationId} reason=${response.reason ?? 'renderer_declined'} blocking_id=${response.blockingObservationId ?? 'none'}`);
+    return;
+  }
   if (hideAvatarMode || isObservationPaused() || activeRunnerGuide ||
       currentSessionId !== advice.sessionId || isSessionActive !== sessionActive || systemSuspended ||
       latestSuggestionObservationId !== advice.observationId ||
       interactions.movedOnSince(receivedAt)) {
+    log.info(`[Suggestion] not shown id=${advice.observationId} reason=display_state_changed`);
     avatarWindow?.webContents.send('automatic-suggestion-clear', { observationId: advice.observationId });
     return;
   }
   showAdviceAvatar();
+  log.info(`[Suggestion] shown id=${advice.observationId} surface=bubble`);
   recordAutomaticSuggestion(advice, 'bubble');
   proactive.recordAvatarSuggestion(advice);
 });
 
 function recordAutomaticSuggestion(advice: import('../shared/automatic-suggestion').AutomaticSuggestion, surface: 'bubble' | 'notification') {
   const suggestion = toChatSuggestion(advice.suggestion, advice.observationId);
-  // Chat keeps a folded record of the one selected advice surface.
-  deliverSuggestionToChat(suggestion, true);
-  recordSuggestionWithTutor(suggestion, advice.suggestion.triggerType);
+  // Display is sensing feedback only. Chat requires an explicit user action.
   interactions.note('suggestion_shown');
   const sensingPort = process.env.SENSING_PORT || '8080';
   void axios.post(`http://127.0.0.1:${sensingPort}/feedback`, {
     kind: 'shown', surface, observation_id: advice.observationId, status: advice.status,
+    text: chatSuggestionText(suggestion),
   }, { timeout: 3000 }).catch(error => log.warn('[Feedback] Could not record suggestion:', String(error)));
 }
 ipcMain.on('runner-chat-view', (event, value: unknown) => {
@@ -2629,10 +2636,6 @@ const createChatWindow = () => {
   });
 };
 
-// ── Proactive suggestions in the chat ─────────────────────────────────────────
-// Every shown suggestion is kept as a folded Coco message in the chat. It is also
-// added to the tutor's history so later replies and the Judge know about it.
-const chatSuggestions = new Map<string, ChatSuggestion>();
 // Recreates the (hidden) chat window if it is gone, so nothing is dropped.
 const sendToChat = (channel: string, payload: unknown): void => {
   createChatWindow();
@@ -2771,49 +2774,6 @@ const toChatSuggestion = (
       ? { tool: { id: tool.id, label: tool.label } }
       : {}),
   };
-};
-
-const deliverSuggestionToChat = (
-  suggestion: ChatSuggestion,
-  folded: boolean,
-): void => {
-  if (suggestion.observationId) {
-    chatSuggestions.set(suggestion.observationId, suggestion);
-  }
-  log.info(
-    `[Suggestion] Added to chat (${folded ? 'folded copy of a pop-up' : 'chat was open'}) id=${suggestion.observationId ?? '(none)'}`,
-  );
-  sendToChat('chat-suggestion', { suggestion, folded });
-};
-
-// Unfold a suggestion in the chat. It carries the suggestion itself so a chat
-// window recreated since delivery can still show it.
-const revealChatSuggestion = (observationId: string): void => {
-  sendToChat('reveal-chat-suggestion', {
-    observationId,
-    suggestion: chatSuggestions.get(observationId),
-  });
-};
-
-const recordSuggestionWithTutor = (
-  suggestion: ChatSuggestion,
-  triggerType?: string,
-): void => {
-  const tutorPort = process.env.TUTOR_PORT || '8081';
-  axios
-    .post(
-      `http://127.0.0.1:${tutorPort}/context/suggestion`,
-      {
-        text: chatSuggestionText(suggestion),
-        trigger_type: triggerType ?? null,
-      },
-      { timeout: 3000 },
-    )
-    .catch((err) => {
-      log.warn(
-        `[Suggestion] failed to record with tutor: ${(err as Error).message}`,
-      );
-    });
 };
 
 // Position a new chat window once; showing another conversation keeps the
@@ -4836,7 +4796,7 @@ function readProfile(): {
     if (typeof profile.userName === 'string' && profile.userName.trim()) {
       userName = profile.userName.trim();
     }
-    // "Custom" mode customizes only the sensing observer prompt. The judge/tutor
+    // "Custom" mode customizes only the sensing observer prompt. The tutor
     // still run on a real base scenario, so map 'custom' → 'everyday_support'.
     if (scenario === 'custom') {
       scenario = 'everyday_support';
@@ -4941,7 +4901,7 @@ function precomputeSuggestion(event: SuggestionObservation): Promise<InstantSugg
   if (cached) return cached.promise;
   pruneSuggestionCache();
 
-  const { aiTools, scenario } = readProfile();
+  const { scenario } = readProfile();
   const tutorPort = process.env.TUTOR_PORT || '8081';
   const startedAt = Date.now();
   log.info(
@@ -4950,13 +4910,7 @@ function precomputeSuggestion(event: SuggestionObservation): Promise<InstantSugg
   const promise = axios
     .post(
       `http://127.0.0.1:${tutorPort}/suggestion/instant`,
-      {
-        observation: event.observation ?? '',
-        image_paths: event.image_paths?.length ? event.image_paths : null,
-        task_label: event.task_label ?? null,
-        scenario: event.scenario || scenario,
-        ai_tools: aiTools,
-      },
+      buildInstantSuggestionRequest(event, scenario),
       { timeout: SUGGESTION_REQUEST_TIMEOUT_MS },
     )
     .then((resp) => {
@@ -4996,7 +4950,7 @@ function precomputeSuggestion(event: SuggestionObservation): Promise<InstantSugg
             ? undefined
             : event.teaching_depth),
         interventionSource:
-          event.intervention_source === 'judge' ? 'judge' : 'observer',
+          'observer',
       } as InstantSuggestion;
       recordSupportSuggestion(id, data);
       log.info(
@@ -5077,13 +5031,11 @@ ipcMain.on(
   },
 );
 
-// "Ask Coco about it": open a revealed suggestion in Coco's conversation. If it
-// isn't already in the chat, attach it and its observation as context for the
-// user's next message.
+// Stage the suggestion in the composer. The user chooses a chat before sending.
 ipcMain.removeAllListeners('chat-about-suggestion');
 ipcMain.on(
   'chat-about-suggestion',
-  async (
+  (
     _event,
     payload: {
       execute?: boolean;
@@ -5121,11 +5073,9 @@ ipcMain.on(
         .filter(Boolean)
         .join('\n\n'),
       ...(rawObservation && { screenObservation: rawObservation }),
-      deferUntilUserMessage: !payload.execute,
-      // Keep what the user just read on screen in the chat they open.
-      ...(!payload.execute && {
-        suggestion: toChatSuggestion(suggestion, payload.observationId),
-      }),
+      deferUntilUserMessage: true,
+      execute: payload.execute,
+      suggestion: toChatSuggestion(suggestion, payload.observationId),
     };
 
     if (payload.observationId) {
@@ -5152,38 +5102,11 @@ ipcMain.on(
         log.warn(`[Feedback] failed to post: ${(err as Error).message}`);
       });
 
-    // Chatting about an invite's preview accepts the invite. (The pop-up
-    // reports its own outcome.)
-    let acceptsInvite = payload.sessionInvite === true;
-    if (proactive.acceptPreview(payload.sessionInviteId)) acceptsInvite = true;
-    if (!isSessionActive) {
+    if (proactive.acceptPreview(payload.sessionInviteId) || payload.sessionInvite) {
       proactive.clearPendingObservation();
-      await createProactiveTutorSession(
-        (acceptsInvite ? pendingTaskLabel : '') || suggestion.title,
-        120,
-        'proactive_suggestion',
-        seed,
-      );
-      return;
     }
-
-    // A pop-up suggestion is already in the chat and the tutor's history, so
-    // open it there rather than attaching it again as hidden context.
-    if (!payload.execute && payload.observationId && chatSuggestions.has(payload.observationId)) {
-      // Re-send the session too, in case the chat window was recreated.
-      if (isSessionActive && currentSessionId) {
-        openChatForSession(currentSessionId, pendingTaskLabel || '');
-      } else {
-        showChatPanel();
-      }
-      revealChatSuggestion(payload.observationId);
-      return;
-    }
-    if (isSessionActive && currentSessionId) {
-      openChatForSession(currentSessionId, pendingTaskLabel || '', seed);
-    } else {
-      openDraftChat(suggestion.title, seed);
-    }
+    showChatPanel();
+    sendToChat('help-request', seed);
   },
 );
 
@@ -6147,7 +6070,7 @@ ipcMain.handle(
     } catch (err) {
       log.warn(`[Settings] Tutor update failed: ${(err as Error).message}`);
     }
-    // Update the observer/judge scenario too (sensing) if a session is running.
+    // Update the observer scenario too (sensing) if a session is running.
     if (currentSessionId) {
       const { customObserverPrompt } = readProfile();
       try {
@@ -6682,7 +6605,7 @@ const startObserver = () => {
   }
   observerStarted = true;
 
-  // Shared records directory. Both the sensing server (observer/judge) and the
+  // Shared records directory. Both the sensing server (observer) and the
   // tutor server read $COCO_RECORDS_DIR so all their JSONL logs — and, in
   // training-collection mode, retained screenshots — land in one joinable
   // directory. It lives alongside the user's other local data (memory,
@@ -6862,7 +6785,6 @@ const startObserver = () => {
       const { scenario } = readProfile();
       const instantSuggestionEligible = shouldOfferInstantSuggestion(
         scenario,
-        isSessionActive,
         event,
       );
       // A suggestion arriving while a tutor reply is on its way would land on
@@ -6888,7 +6810,7 @@ const startObserver = () => {
 
       // Progress is kept in history without showing an avatar bubble. Other
       // observation statuses retain their existing feedback. The separate
-      // instantSuggestionEligible gate below ensures only Judge-approved events
+      // instantSuggestionEligible gate below ensures only Observer-selected opportunities
       // generate a detailed proactive suggestion in AI Upskilling.
       if (
         surfaceObservation &&
@@ -6926,12 +6848,21 @@ const startObserver = () => {
         const observationId = event.observation_id;
         latestSuggestionObservationId = observationId;
         void precomputeSuggestion(event)?.then(async (value) => {
-          const stillRelevant = () => !isObservationPaused() &&
-            !systemSuspended && !activeRunnerGuide && currentSessionId === sessionId && isSessionActive === sessionActive &&
-            latestSuggestionObservationId === observationId &&
-            shouldOfferInstantSuggestion(readProfile().scenario, isSessionActive, event) &&
-            !interactions.movedOnSince(receivedAt);
-          if (!value || !stillRelevant()) return;
+          const rejectionReason = () => {
+            if (isObservationPaused()) return 'observation_paused';
+            if (systemSuspended) return 'system_suspended';
+            if (activeRunnerGuide) return 'lesson_open';
+            if (currentSessionId !== sessionId || isSessionActive !== sessionActive) return 'session_changed';
+            if (latestSuggestionObservationId !== observationId) return 'superseded';
+            if (!shouldOfferInstantSuggestion(readProfile().scenario, event)) return 'no_longer_eligible';
+            if (interactions.movedOnSince(receivedAt)) return 'conversation_moved_on';
+            return null;
+          };
+          const logRejection = (reason: string) =>
+            log.info(`[Suggestion] not shown id=${observationId} reason=${reason}`);
+          if (!value) return;
+          const rejected = rejectionReason();
+          if (rejected) { logRejection(rejected); return; }
           const suggestion: InstantSuggestion = value.kind === 'delegate'
             ? {...value, availableTools: buildAvailableTools(value.targetTool)} : value;
           const advice: import('../shared/automatic-suggestion').AutomaticSuggestion = {
@@ -6944,18 +6875,27 @@ const startObserver = () => {
               message: suggestion.title, notifType: 'proactive-suggestion', actionLabel: 'Show me how →',
               suggestion, observationId, status, rawObservation: advice.rawObservation, scenario: advice.scenario,
             });
-            if (shown) recordAutomaticSuggestion(advice, 'notification');
+            if (shown) {
+              log.info(`[Suggestion] shown id=${observationId} surface=notification`);
+              recordAutomaticSuggestion(advice, 'notification');
+            } else logRejection('notification_unavailable');
             return;
           }
           const target = await prepareAdviceAvatar();
-          if (!target || !stillRelevant()) return;
+          if (!target) {
+            logRejection(`avatar_unavailable hidden=${hideAvatarMode} paused=${isObservationPaused()} lesson=${Boolean(activeRunnerGuide)} onboarding=${Boolean(onboardingWindow?.isVisible())} authenticated=${hasInterfaceSession()} renderer_ready=${runnerGuideRendererReady}`);
+            return;
+          }
+          const rejectedAfterPrepare = rejectionReason();
+          if (rejectedAfterPrepare) { logRejection(rejectedAfterPrepare); return; }
           pendingAutomaticSuggestion = { advice, receivedAt, sessionActive };
+          log.info(`[Suggestion] sent to renderer id=${observationId} surface=bubble`);
           target.webContents.send('automatic-suggestion', advice);
         }).catch(error => log.warn('[Suggestion] Could not show Coco’s advice:', String(error)));
       }
 
       // ── Pre-session: suggest starting a tutor session ─────────────────
-      // The sensing-side Judge owns the invite decision. Keep the original
+      // The observer owns the invite decision. Keep the original
       // five-minute UI cooldown so repeated Judge ticks cannot make the session
       // invitation itself feel like a stream of disconnected suggestions.
       if (scenario !== 'ai_upskilling' && !isSessionActive && !activeRunnerGuide && status === 'task_suggested' && taskLabel) {

@@ -37,11 +37,12 @@ import type { LLMCallMetrics, TutorToolCall } from './observation-types';
 import { defaultMode, normalizeSupportedModes } from '../../shared/agent-modes';
 import type { AgentModeId } from '../../shared/agent-modes';
 import type { AgentActivity } from '../../shared/agent-execution';
-import type { ChatSuggestion } from '../../shared/chat-suggestion';
+import type { ChatSeed } from '../../main/proactive-types';
 import { suggestionMessage } from './chat/MessageContent';
 import { copyableMessageText, makeMessageId } from './chat/message-format';
 import type {
   ChatMessage,
+  PendingSuggestion,
   SavedConversation,
   ServiceHealthView,
   SleepingServiceHealthView,
@@ -77,9 +78,9 @@ function SessionChatContent() {
   const [pendingContextLabel, setPendingContextLabel] = useState<string | null>(
     null,
   );
-  // The pending context is a suggestion shown in the transcript, so the
-  // composer invites questions about it instead of showing a context chip.
-  const [discussingSuggestion, setDiscussingSuggestion] = useState(false);
+  // Suggestions follow the composer across tabs until sent or removed.
+  // Keep them out of the per-conversation drafts and saved transcript.
+  const [pendingSuggestion, setPendingSuggestion] = useState<PendingSuggestion | null>(null);
   const [composerFocusRequest, setComposerFocusRequest] = useState(0);
   const [sending, setSending] = useState(false);
   const [voiceState, setVoiceState] = useState<
@@ -279,13 +280,13 @@ function SessionChatContent() {
   const problemRef = useRef('');
   const drafts = useRef(new Map<string, {
     input: string; images: string[]; context: string | null; contextLabel: string | null;
-    discussingSuggestion: boolean; screenContext: string | null; hotkeyImages: string[];
+    screenContext: string | null; hotkeyImages: string[];
   }>());
   const draftRef = useRef({ input, images: pendingImages, context: pendingContextRef.current,
-    contextLabel: pendingContextLabel, discussingSuggestion, screenContext: pendingScreenContext,
+    contextLabel: pendingContextLabel, screenContext: pendingScreenContext,
     hotkeyImages: [...pendingHotkeyImagesRef.current] });
   draftRef.current = { input, images: pendingImages, context: pendingContextRef.current,
-    contextLabel: pendingContextLabel, discussingSuggestion, screenContext: pendingScreenContext,
+    contextLabel: pendingContextLabel, screenContext: pendingScreenContext,
     hotkeyImages: [...pendingHotkeyImagesRef.current] };
   const rememberCurrentConversation = useCallback(async () => {
     const sessionId = sessionIdRef.current;
@@ -302,7 +303,6 @@ function SessionChatContent() {
     setPendingImages(draft?.images ?? []);
     pendingContextRef.current = draft?.context ?? null;
     setPendingContextLabel(draft?.contextLabel ?? null);
-    setDiscussingSuggestion(draft?.discussingSuggestion ?? false);
     setPendingScreenContext(draft?.screenContext ?? null);
     pendingHotkeyImagesRef.current = new Set(draft?.hotkeyImages ?? []);
   }, [setPendingScreenContext]);
@@ -830,23 +830,33 @@ function SessionChatContent() {
       images: string[],
       hotkeyImages: string[] = [],
       requestKind: 'chat' | 'practice_suggestions' = 'chat',
+      attachment: PendingSuggestion | null = null,
     ) => {
-      const trimmed = text.trim();
+      const trimmed = attachment?.execute
+        ? [attachment.seed, text.trim()].filter(Boolean).join('\n\n')
+        : text.trim();
       if (!trimmed && images.length === 0) return;
-      if (images.length === 0 && requestKind === 'chat' && await onboarding.respond(trimmed)) return;
+      if (!attachment && images.length === 0 && requestKind === 'chat' && await onboarding.respond(trimmed)) return;
       const requestId = makeMessageId();
-      const pendingContext = pendingContextRef.current;
+      const pendingContext = [
+        pendingContextRef.current,
+        attachment && !attachment.execute ? attachment.seed : null,
+      ].filter(Boolean).join('\n\n');
       const conversationContext = onboarding.active && runnerState?.tour === 'meet'
         ? `The user is in their first Coco conversation. Answer their question briefly and naturally. This walkthrough creates a fixed running-game starter, then the user collaborates with you to change it. Do not offer arbitrary starter genres or promise that a guessing game or other custom starter will be created. A typed build request and Workspace folder selection are both needed, in either order. Actual current state: ${JSON.stringify({folderSelected: Boolean(runnerState.selectedStarterDirectory), buildStatus: runnerState.starterBuild ?? 'not requested'})}. Never claim a folder was selected or a build started based only on the user's words. Do not claim to be building unless the actual buildStatus is building. If a folder is already selected, do not ask them to select it again. If the build has not been requested, invite them to type “Let’s build a game”. Do not create or modify files during this introduction; the onboarding controller handles the starter. Do not repeat a list of interface controls; explain a control only when relevant to the question. Introduce learning modules after they finish collaborating on the game.`
         : null;
-      const userText = conversationContext
+      const userText = !attachment && conversationContext
         ? `${conversationContext}\n\nUser: ${trimmed}`
         : pendingContext
         ? `${pendingContext}\n\nThe user now says:\n${trimmed}`
         : trimmed;
-      const screenContext = pendingScreenContextRef.current ?? undefined;
+      const screenContext = [pendingScreenContextRef.current, attachment?.screenContext]
+        .filter(Boolean).join('\n\n') || undefined;
       setMessages((m) => [
         ...m,
+        ...(attachment && !attachment.execute
+          ? [suggestionMessage(attachment.suggestion, false)]
+          : []),
         {
           role: 'user',
           text: trimmed,
@@ -868,7 +878,7 @@ function SessionChatContent() {
       ]);
       pendingContextRef.current = null;
       setPendingContextLabel(null);
-      setDiscussingSuggestion(false);
+      if (attachment) setPendingSuggestion(null);
       setPendingScreenContext(null);
       await Promise.all([
         submitTutorRequest(
@@ -1301,29 +1311,23 @@ function SessionChatContent() {
       'help-request',
       (data: any) => {
         const {
-          rawObservation,
-          phrase,
-          label,
-          deferUntilUserMessage,
-          draft,
-          suggestion,
-          screenObservation,
-        } = (data ?? {}) as {
-          rawObservation?: string;
-          phrase?: string;
-          label?: string;
-          deferUntilUserMessage?: boolean;
-          draft?: string;
-          suggestion?: ChatSuggestion;
-          screenObservation?: string;
-        };
+          rawObservation, phrase, label, deferUntilUserMessage, draft,
+          suggestion, screenObservation, execute,
+        } = (data ?? {}) as Partial<ChatSeed>;
         const seed = (rawObservation || phrase || '').trim();
         const screenContext = screenObservation?.trim();
-        if (screenContext) setPendingScreenContext(screenContext);
         if (seed || draft || screenContext) {
           setActivePage('chat');
           setShowSettings(false);
         }
+        if (suggestion && seed) {
+          setShowHistory(false);
+          if (sessionIdRef.current) closedTabIds.current.delete(sessionIdRef.current);
+          setPendingSuggestion({ suggestion, seed, execute: Boolean(execute), screenContext });
+          setComposerFocusRequest((n) => n + 1);
+          return;
+        }
+        if (screenContext) setPendingScreenContext(screenContext);
         if (draft) setInput(draft);
         if (seed && !deferUntilUserMessage && sending) {
           // Coco is still replying, so this can't go out yet. Leave it in the
@@ -1334,26 +1338,6 @@ function SessionChatContent() {
         }
         if (seed && deferUntilUserMessage) {
           pendingContextRef.current = seed;
-          if (suggestion) {
-            // Continue from the suggestion the user just read. Its context is
-            // still sent with their first message.
-            const { observationId } = suggestion;
-            setMessages((current) =>
-              observationId &&
-              current.some((m) => m.suggestion?.observationId === observationId)
-                ? current.map((m) =>
-                    m.suggestion?.observationId === observationId
-                      ? { ...m, folded: false }
-                      : m,
-                  )
-                : [...current, suggestionMessage(suggestion, false)],
-            );
-            setPendingContextLabel(null);
-            setDiscussingSuggestion(true);
-            setComposerFocusRequest((n) => n + 1);
-            scrollToBottom();
-            return;
-          }
           setPendingContextLabel(
             (phrase || label || 'Tutor suggestion').trim(),
           );
@@ -1365,61 +1349,7 @@ function SessionChatContent() {
     return () => {
       if (typeof cleanup === 'function') cleanup();
     };
-  }, [sendMessage, sending, scrollToBottom, setPendingScreenContext]);
-
-  // Proactive suggestions from main arrive as Coco messages: unfolded when the
-  // chat was open, folded when they first appeared as a pop-up. "Chat about
-  // it" on that pop-up reveals the folded copy.
-  useEffect(() => {
-    const ipc = window.electron?.ipcRenderer;
-    const cleanupAdd = ipc?.on('chat-suggestion', (data: any) => {
-      const { suggestion, folded } = (data ?? {}) as {
-        suggestion?: ChatSuggestion;
-        folded?: boolean;
-      };
-      if (!suggestion) return;
-      setMessages((current) =>
-        suggestion.observationId &&
-        current.some(
-          (m) => m.suggestion?.observationId === suggestion.observationId,
-        )
-          ? current
-          : [...current, suggestionMessage(suggestion, folded === true)],
-      );
-      if (!folded) followLatest();
-    });
-    const cleanupReveal = ipc?.on('reveal-chat-suggestion', (data: any) => {
-      const { observationId, suggestion } = (data ?? {}) as {
-        observationId?: string;
-        suggestion?: ChatSuggestion;
-      };
-      if (!observationId) return;
-      setActivePage('chat');
-      setShowSettings(false);
-      setReviewing(null);
-      setShowHistory(false);
-      setMessages((current) => {
-        if (
-          current.some((m) => m.suggestion?.observationId === observationId)
-        ) {
-          return current.map((m) =>
-            m.suggestion?.observationId === observationId
-              ? { ...m, folded: false }
-              : m,
-          );
-        }
-        // This chat window never received it (e.g. it was recreated).
-        return suggestion
-          ? [...current, suggestionMessage(suggestion, false)]
-          : current;
-      });
-      scrollToBottom();
-    });
-    return () => {
-      if (typeof cleanupAdd === 'function') cleanupAdd();
-      if (typeof cleanupReveal === 'function') cleanupReveal();
-    };
-  }, [scrollToBottom, followLatest]);
+  }, [sendMessage, sending, setPendingScreenContext]);
 
   const toggleSuggestionFold = (target: ChatMessage) => {
     const flip = (list: ChatMessage[]) =>
@@ -1665,7 +1595,7 @@ function SessionChatContent() {
       resumeConversation(conversation)
         .then(() => {
           setSending(false);
-          sendMessage(text, imgs, hotkeyImgs);
+          sendMessage(text, imgs, hotkeyImgs, 'chat', pendingSuggestion);
           clearSentHotkeyImages();
         })
         .catch(() => {
@@ -1675,7 +1605,7 @@ function SessionChatContent() {
         });
       return;
     }
-    sendMessage(text, imgs, hotkeyImgs);
+    sendMessage(text, imgs, hotkeyImgs, 'chat', pendingSuggestion);
     clearSentHotkeyImages();
   };
 
@@ -1867,7 +1797,7 @@ function SessionChatContent() {
     !switchingConversation &&
     !checkingUnderstanding &&
     voiceState === 'idle' &&
-    (input.trim().length > 0 || pendingImages.length > 0);
+    (input.trim().length > 0 || pendingImages.length > 0 || Boolean(pendingSuggestion?.execute));
   const voiceActive = voiceState === 'listening' || voiceState === 'speaking';
   let voiceStatusText = '';
   if (voiceState === 'requesting') {
@@ -2335,7 +2265,11 @@ function SessionChatContent() {
                         pendingContextLabel,
                         pendingContextRef,
                         setPendingContextLabel,
-                        discussingSuggestion,
+                        pendingSuggestion,
+                        removeSuggestion: () => setPendingSuggestion(null),
+                        removeSuggestionScreen: () => setPendingSuggestion((current) =>
+                          current && { ...current, screenContext: undefined },
+                        ),
                         composerFocusRequest,
                         pendingScreenContext,
                         clearPendingScreenContext: () =>

@@ -39,25 +39,9 @@ def test_no_human_mistake_is_neutral():
     assert _classify_observation_status("everyday_support", observation) == "progress"
 
 
-def test_judge_intervention_is_marked_for_desktop_filtering():
-    processor = _broadcast_test_processor()
-
-    processor._broadcast_observation(
-        "struggle",
-        "The Judge found repeated friction.",
-        intervention_source="judge",
-        trigger_type="inefficiency",
-        teaching_depth="reinforce",
-    )
-
-    event = processor._obs_subscribers[0].get_nowait()
-    assert event["status"] == "stuck"
-    assert event["intervention_source"] == "judge"
-    assert event["trigger_type"] == "inefficiency"
-    assert event["teaching_depth"] == "reinforce"
 
 
-def test_ambient_observation_is_not_marked_as_judge_approved():
+def test_ambient_observation_is_not_marked_as_an_opportunity():
     processor = _broadcast_test_processor()
     observation = json.dumps(
         {
@@ -101,22 +85,13 @@ def test_other_scenarios_keep_pre_session_invitations():
     assert processor._obs_subscribers[0].get_nowait()["status"] == "task_suggested"
 
 
-def test_judge_opportunity_preserves_productive_status_without_a_session():
-    processor = _broadcast_test_processor()
-    processor._session_active = False
-    processor._broadcast_observation(
-        "opportunity", json.dumps({"status": "progress", "user_intent": "Review an AI draft"}),
-        intervention_source="judge", opportunity_action="Compare its totals to the source.",
-    )
-    event = processor._obs_subscribers[0].get_nowait()
-    assert event["status"] == "progress"
-    assert event["intervention_source"] == "judge"
-    assert event["opportunity_action"] == "Compare its totals to the source."
 
 
 @pytest.mark.asyncio
-async def test_ai_upskilling_observer_context_keeps_current_task_and_memory():
+@pytest.mark.parametrize("session_active", [False, True])
+async def test_observer_context_keeps_task_and_memory_without_coco_chat(session_active):
     processor = _broadcast_test_processor()
+    processor._session_active = session_active
     response = SimpleNamespace(
         raise_for_status=lambda: None,
         json=lambda: {
@@ -132,9 +107,12 @@ async def test_ai_upskilling_observer_context_keeps_current_task_and_memory():
 
     context = await processor._build_context_prompt()
 
-    assert "<problem_statement>\nReview the payroll spreadsheet" in context
+    if session_active:
+        assert "<problem_statement>\nReview the payroll spreadsheet" in context
     assert "<memory>\nThe user prefers concise instructions." in context
-    assert "[User]: Help me review this" in context
+    assert "[User]: Help me review this" not in context
+    assert "conversation_history" not in context
+    assert "no conversation history yet" not in context
 
 
 def test_openai_compatible_observer_does_not_inject_provider_options(monkeypatch):

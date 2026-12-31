@@ -2,6 +2,13 @@ import type { LLMCallMetrics, TutorToolCall } from '../observation-types';
 import type { ChatSuggestion } from '../../../shared/chat-suggestion';
 import type { AgentActivity } from '../../../shared/agent-execution';
 
+export interface PendingSuggestion {
+  suggestion: ChatSuggestion;
+  seed: string;
+  execute: boolean;
+  screenContext?: string;
+}
+
 export interface Guidance {
   text: string;
   /** Display separately while retaining combined text for copy/export. */

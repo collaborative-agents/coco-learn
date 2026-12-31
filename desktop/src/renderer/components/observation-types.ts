@@ -1,3 +1,4 @@
+import type { ObserverReport } from '../../shared/observer-report';
 /**
  * Shared types + phrase pools for the avatar status feed.
  *
@@ -95,8 +96,9 @@ export interface ObservationEvent {
   ts?: number;
   scenario?: string;
   applying_ai_output?: string;
-  /** Marks an interruption explicitly approved by the sensing-side Judge. */
-  intervention_source?: 'judge';
+  /** Marks an opportunity selected by the Observer. */
+  intervention_source?: 'observer';
+  observer_report?: ObserverReport;
   /** Actual reason selected by the sensing-side Judge for this intervention. */
   trigger_type?: string;
   opportunity_action?: string;
@@ -136,7 +138,7 @@ export interface InstantSuggestion {
   why?: string;
   check?: string;
   triggerType?: string;
-  interventionSource?: 'judge' | 'observer';
+  interventionSource?: 'observer';
   /**
    * Tool labels populated by the main process. New delegation suggestions use
    * Coco; external tool labels remain supported for older saved suggestions.

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import io
+import sys
 import threading
 import time
 from concurrent.futures import Future
@@ -11,6 +12,12 @@ from functools import lru_cache
 from typing import Any
 
 from PIL import Image
+
+if sys.platform == "darwin":
+    from objc import autorelease_pool
+else:
+    # Non-macOS tests use an injected capture backend.
+    from contextlib import nullcontext as autorelease_pool
 
 
 @dataclass(frozen=True)
@@ -70,6 +77,12 @@ class _ScreenCaptureKit:
 
         # macOS 14–15.1: select the exact display and request backing pixels.
         def content_ready(content, error):
+            # This older API registers the screenshot callback on a different
+            # thread, outside the requesting worker's autorelease pool.
+            with autorelease_pool():
+                capture_display(content, error)
+
+        def capture_display(content, error):
             if error is not None:
                 captured(None, error)
                 return
@@ -161,6 +174,13 @@ class MacOSCapture:
         self.retry_delay = retry_delay
 
     def grab(self, monitor: dict) -> CapturedFrame:
+        # Registering the native block can retain the callback, its Future
+        # and the CGImage backing it. Drain on every worker request, including
+        # errors and timeouts, after copying the pixels into Python bytes.
+        with autorelease_pool():
+            return self._grab(monitor)
+
+    def _grab(self, monitor: dict) -> CapturedFrame:
         deadline = time.monotonic() + self.timeout
         started = False
         if not self._lock.acquire(timeout=self.timeout):

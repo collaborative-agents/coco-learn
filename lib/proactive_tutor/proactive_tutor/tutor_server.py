@@ -15,6 +15,7 @@ from proactive_tutor.html_executor import VIZ_ROOT, VizResult, save_html_visuali
 from proactive_tutor.pi_bridge import create_pi_router
 from proactive_tutor.tutor_system import TutorSystem
 from py_utils.logging import init_logger
+from py_utils.parent_watchdog import start_parent_watchdog
 from pydantic import BaseModel, Field
 
 load_dotenv()
@@ -1114,6 +1115,7 @@ async def retry_visualization(req: VizRetryRequest):
 
 async def main_async(port: int = 8081, model_name: str = ""):
     global tutor, configured_model_name
+    start_parent_watchdog()
     configured_model_name = model_name
     # Ensure the visualization output directory exists at startup.
     VIZ_ROOT.mkdir(parents=True, exist_ok=True)
@@ -1124,7 +1126,10 @@ async def main_async(port: int = 8081, model_name: str = ""):
     logger.info(f"TutorSystem ready. Starting HTTP server on port {port}...")
     config = uvicorn.Config(app, host="127.0.0.1", port=port, log_level="info")
     server = uvicorn.Server(config)
-    await server.serve()
+    try:
+        await server.serve()
+    except asyncio.CancelledError:
+        logger.info("Tutor service cancelled, shutting down.")
 
 
 def main(port: int = 8081, model_name: str = ""):

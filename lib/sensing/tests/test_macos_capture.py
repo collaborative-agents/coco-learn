@@ -1,8 +1,11 @@
+import io
 import sys
+from contextlib import contextmanager
 from types import SimpleNamespace
 from unittest.mock import Mock
 
 import pytest
+from PIL import Image
 from sensing.macos_capture import (
     CapturedFrame,
     MacOSCapture,
@@ -19,6 +22,44 @@ def native():
         start=Mock(side_effect=lambda monitor, done: done(FRAME, None)),
         frame=lambda frame: frame,
     )
+
+
+def test_pool_covers_callback_registration_and_conversion_even_on_error(monkeypatch):
+    events = []
+
+    @contextmanager
+    def pool():
+        events.append("enter")
+        try:
+            yield
+        finally:
+            events.append("drain")
+
+    png = io.BytesIO()
+    Image.new("RGB", (1, 1), (10, 20, 30)).save(png, "PNG")
+    appkit = Mock()
+    bitmap = appkit.NSBitmapImageRep.alloc.return_value.initWithCGImage_.return_value
+    bitmap.representationUsingType_properties_.side_effect = [png.getvalue(), None]
+    monkeypatch.setitem(sys.modules, "AppKit", appkit)
+    monkeypatch.setattr("sensing.macos_capture.autorelease_pool", pool)
+
+    def start(monitor, done):
+        events.append("register")
+        done(object(), None)
+
+    def convert(image):
+        events.append("convert")
+        return _ScreenCaptureKit.frame(image)
+
+    capture = SimpleNamespace(start=start, frame=convert)
+    backend = MacOSCapture(
+        permission_check=lambda: True, native_factory=lambda: capture
+    )
+    frame = backend.grab(MONITOR)
+    assert frame == CapturedFrame(1, 1, bytes([10, 20, 30]))
+    with pytest.raises(RuntimeError, match="unusable image"):
+        backend.grab(MONITOR)
+    assert events == ["enter", "register", "convert", "drain"] * 2
 
 
 def test_missing_permission_never_starts_native_capture_or_requests_consent():

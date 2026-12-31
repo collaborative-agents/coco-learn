@@ -19,6 +19,7 @@ from fastapi import FastAPI, HTTPException
 from fastapi.responses import StreamingResponse
 from memory import MemoryEngine, MemoryStore, default_memory_db_path
 from py_utils.logging import init_logger
+from py_utils.parent_watchdog import start_parent_watchdog
 from py_utils.training_recorder import TrainingRecorder, default_records_dir
 from pydantic import BaseModel
 from sensing.gum import GUM
@@ -877,6 +878,7 @@ async def main_async(
     global _progress_log_path
     global _judge_enabled
     global observer_ticker_task
+    start_parent_watchdog()
     _judge_enabled = enable_judge
     logger.info(
         f"Proactive mode: {'observer + judge' if enable_judge else 'observer-only'} "

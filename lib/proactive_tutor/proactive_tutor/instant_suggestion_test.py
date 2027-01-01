@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 
+import pytest
 from external_api.litellm_api import (
     FunctionCall,
     LiteLLMMessage,
@@ -36,10 +37,48 @@ def test_worker_prompt_allows_launchable_delegate_suggestions() -> None:
     prompt = instant_suggestion._load_instant_system_prompt("ai_upskilling")
 
     assert "<kind>delegate</kind>" in prompt
-    assert "<targetTool>chatgpt</targetTool>" in prompt
-    assert "ready-to-paste Stage, Task, and Rules prompt" in prompt
-    assert "If no tools are provided, always return `content`" in prompt
+    assert "<targetTool>coco</targetTool>" in prompt
+    assert all(marker in prompt for marker in ("Stage:", "Task:", "Rules:"))
+    assert "ai_tools_context" not in prompt
     assert "<noticed>" in prompt and "<check>" in prompt
+
+
+@pytest.mark.parametrize("scenario", ["ai_upskilling", "everyday_support"])
+@pytest.mark.parametrize("ai_tools", [[], ["claude"]])
+def test_delegation_does_not_require_or_use_saved_tool_selections(
+    monkeypatch, scenario, ai_tools
+) -> None:
+    def fake_completion(messages, **kwargs):
+        system_prompt = messages[0]["content"]
+        assert "<targetTool>coco</targetTool>" in system_prompt
+        assert "ai_tools_context" not in system_prompt
+        assert "ai_tools_context" not in messages[-1]["content"]
+        assert "claude" not in messages[-1]["content"]
+        return (
+            LiteLLMMessage(
+                role="assistant",
+                content=[TextContent(text=(
+                    "<suggestion><kind>delegate</kind><title>Draft the checklist</title>"
+                    "<four_d_dimension>delegation</four_d_dimension>"
+                    "<prompt>Stage: Upcoming launch.\nTask: Draft a checklist.\n"
+                    "Rules: Use the visible deadlines.</prompt></suggestion>"
+                ))],
+            ),
+            _metrics("delegate-without-selection"),
+        )
+
+    monkeypatch.setattr(tutor_module, "chat_completion", fake_completion)
+    result, _ = instant_suggestion.generate_instant_suggestion_with_metrics(
+        observation="The user is manually preparing a launch checklist.",
+        task_label="Launch checklist",
+        scenario=scenario,
+        ai_tools=ai_tools,
+        model="test-model",
+    )
+    assert result["kind"] == "delegate"
+    assert result["targetTool"] == "coco"
+    assert result["copyText"] == result["prompt"]
+    assert result["fourDDimension"] == "delegation"
 
 
 def test_parser_reads_the_explanation_fields() -> None:
@@ -48,14 +87,14 @@ def test_parser_reads_the_explanation_fields() -> None:
         "<four_d_dimension>delegation</four_d_dimension>"
         "<noticed>Looks like you're entering grades one by one.</noticed>"
         "<ai_can>Claude can format your sheet for Canvas.</ai_can>"
-        "<why>It saves twenty minutes.</why>"
+        "<why>Delegation means handing the formatting to AI while you review the grades.</why>"
         "<check>Spot-check three rows.</check>"
         "<prompt>Stage: ...\nTask: ...\nRules: ...</prompt></suggestion>"
     )
 
     assert parsed["noticed"] == "Looks like you're entering grades one by one."
     assert parsed["aiCan"] == "Claude can format your sheet for Canvas."
-    assert parsed["why"] == "It saves twenty minutes."
+    assert parsed["why"] == "Delegation means handing the formatting to AI while you review the grades."
     assert parsed["check"] == "Spot-check three rows."
 
 

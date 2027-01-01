@@ -7,9 +7,11 @@ import ChatStreamStore from '../main/services/chat-stream-store';
 import {
   readConversations,
   saveConversation,
+  setConversationAccount,
   tutorRestoreMessage,
 } from '../main/conversation-store';
 jest.mock('electron', () => ({ app: { getPath: jest.fn() } }));
+beforeEach(() => setConversationAccount(() => 'participant-1'));
 
 it('saves interleaved background replies, questions, and completion without stale regression', () => {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'coco-concurrent-'));

@@ -53,6 +53,30 @@ def test_save_frame_preserves_native_resolution(tmp_path):
         assert saved.size == (3440, 1440)
 
 
+def test_save_frame_retains_capture_time_without_overwriting_actions(tmp_path):
+    screen = Screen.__new__(Screen)
+    screen.screens_dir = str(tmp_path)
+
+    async def run_inline(func, *args, **kwargs):
+        return func(*args, **kwargs)
+
+    screen._run_in_thread = run_inline
+    frame = SimpleNamespace(width=2, height=2, rgb=bytes(12))
+
+    async def save_twice():
+        return [
+            await screen._save_frame(
+                frame, 0, 0, "key_first", draw_box=False, captured_at=123.0
+            )
+            for _ in range(2)
+        ]
+
+    first, second = asyncio.run(save_twice())
+    assert first[1] == second[1] == "123.00000"
+    assert first[0] != second[0]
+    assert len(list(tmp_path.glob("123.00000_*_key_first.jpg"))) == 2
+
+
 def test_save_frame_scales_cursor_marker_to_physical_pixels(tmp_path):
     screen = Screen.__new__(Screen)
     screen.screens_dir = str(tmp_path)

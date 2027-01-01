@@ -24,21 +24,21 @@ export function isJudgeApprovedIntervention(event: InterventionEvent): boolean {
 }
 
 /**
- * AI Upskilling is session-based: ambient observer classifications are useful
- * context, but only the Judge may turn them into an interruption. Other modes
- * retain their existing pull-based observer bubbles.
+ * AI Upskilling surfaces Judge-approved opportunities during productive work
+ * as well as friction, whether or not a Coco chat session exists.
  */
 export function shouldOfferInstantSuggestion(
   scenario: string,
-  sessionActive: boolean,
+  _sessionActive: boolean,
   event: InterventionEvent,
 ): boolean {
-  if (!isActionableObservation(event)) return false;
-  if (scenario !== 'ai_upskilling') return true;
-  return sessionActive && isJudgeApprovedIntervention(event);
+  if (scenario === 'ai_upskilling') return isJudgeApprovedIntervention(event);
+  return isActionableObservation(event);
 }
 
 /** Progress remains in activity history without interrupting the user. */
-export function shouldSurfaceObservation(event: InterventionEvent): boolean {
+export function shouldSurfaceObservation(event: InterventionEvent, scenario?: string): boolean {
+  // Raw classifications are context for the Judge, not another help popup.
+  if (scenario === 'ai_upskilling') return false;
   return event.status !== 'progress';
 }

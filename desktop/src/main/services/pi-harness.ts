@@ -354,17 +354,20 @@ export default class PiHarness {
       if (!active.stopped)
         await runtime.prompt(userText, options.images, context);
       const guidance = translator.finish(active.stopped);
+      const metadata = translator.metadata();
       if (!active.stopped && options.recordTurn !== false) {
         const recorded = await request('turn', {
           user_text: userText,
           text: guidance,
           metrics: translator.metrics(context.model),
+          ...metadata,
         });
         runtime.setHistoryLength(recorded.history_length);
       }
       options.emit({
         type: 'done',
         guidance,
+        ...metadata,
         stopped: active.stopped,
         tool_calls: [...translator.calls.values()],
         activity: translator.activity,

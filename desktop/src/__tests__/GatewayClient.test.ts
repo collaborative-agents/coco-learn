@@ -57,6 +57,11 @@ it.each([401, 403, 503])('preserves HTTP %s for access policy decisions', async 
   });
 });
 
+const messageCall = (fetchImpl: jest.Mock) =>
+  fetchImpl.mock.calls.find(([url]) =>
+    String(url).endsWith('/api/storage/messages'),
+  );
+
 describe('CocoGatewayClient', () => {
   const originalGatewayUrl = process.env.COCO_GATEWAY_URL;
   const originalGatewayEnabled = process.env.COCO_GATEWAY_ENABLED;
@@ -112,7 +117,7 @@ describe('CocoGatewayClient', () => {
 
     await client.addMessage('session-1', 'user', 'hello');
 
-    const [url, request] = fetchImpl.mock.calls[0];
+    const [url, request] = messageCall(fetchImpl);
     const body = JSON.parse(String(request.body));
     expect(url).toBe('https://gateway.example/api/storage/messages');
     expect(request.headers.Authorization).toBe('Bearer token-1');
@@ -232,7 +237,7 @@ describe('CocoGatewayClient', () => {
       },
     );
 
-    expect(JSON.parse(fetchImpl.mock.calls[0][1].body)).toEqual({
+    expect(JSON.parse(messageCall(fetchImpl)[1].body)).toEqual({
       _id: expect.any(String),
       sid: 'session-1',
       a: { type: 'AITutor', id: 'AITutor' },
@@ -265,7 +270,7 @@ describe('CocoGatewayClient', () => {
       { messageKind: 'voice_input' },
     );
 
-    expect(JSON.parse(fetchImpl.mock.calls[0][1].body)).toEqual({
+    expect(JSON.parse(messageCall(fetchImpl)[1].body)).toEqual({
       _id: expect.any(String),
       sid: 'session-1',
       a: { type: 'user', id: 'user-1' },

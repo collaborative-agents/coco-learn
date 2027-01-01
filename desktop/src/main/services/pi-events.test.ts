@@ -179,3 +179,33 @@ it('reports a truncated provider turn as unfinished', () => {
   translator.handle({ type: 'message_end', message: { role: 'assistant', stopReason: 'length', usage: { input: 10, output: 8192 } } });
   expect(() => translator.finish(false)).toThrow('response limit');
 });
+
+test('holds 4D metadata back from the stream and exposes it when the turn finishes', () => {
+  const emit = jest.fn();
+  const translator = new PiEventTranslator(emit);
+  [
+    'Review the draft first.\n\n<four_d_',
+    'dimension>discernment</four_d_dimension>\n<teaching',
+    '_depth>reinforce</teaching_depth>',
+  ].forEach((delta) =>
+    translator.handle({
+      type: 'message_update',
+      assistantMessageEvent: { type: 'text_delta', delta },
+    }),
+  );
+  const streamed = emit.mock.calls
+    .map(([event]) => event)
+    .filter((event) => event.type === 'text_delta')
+    .map((event) => event.text)
+    .join('');
+  expect(streamed).toBe('Review the draft first.\n\n');
+  expect(translator.finish(false)).toBe('Review the draft first.');
+  expect(translator.metadata()).toEqual({
+    four_d_dimension: 'discernment',
+    teaching_depth: 'reinforce',
+  });
+  expect(emit.mock.calls.at(-1)?.[0]).toMatchObject({
+    type: 'agent_activity',
+    text: 'Review the draft first.',
+  });
+});

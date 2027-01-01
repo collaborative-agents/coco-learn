@@ -34,6 +34,24 @@ for (const kind of ['chat', 'notification']) {
       expect(container.querySelectorAll('.katex')).toHaveLength(2);
     });
 
+    it('preserves bold currency amounts in the supplier comparison', () => {
+      const text = 'The decisive constraint is timing: Verto’s five-week lead time is the only one that meets the campaign launch date. I also checked return-adjusted economics; Verto contributes about **$296,160**, while Halden would contribute about **$323,180** if its US return rate were 5%.';
+      const { container } = show(text);
+      expect(container.querySelector('.katex')).toBeNull();
+      expect(Array.from(container.querySelectorAll('strong'), (node) => node.textContent))
+        .toEqual(['$296,160', '$323,180']);
+      expect(container.textContent).toContain('$296,160, while Halden would contribute about $323,180 if its US return rate were 5%.');
+    });
+
+    it.each(['*$50*', '_$50_', '**$50**', '__$50__', '~~$50~~'])(
+      'preserves currency with emphasis: %s',
+      (amount) => {
+        const { container } = show(`Pay ${amount}, then $100 total. Compute $2 + 2$ and $2_i$.`);
+        expect(container.textContent).toContain('Pay $50, then $100 total.');
+        expect(container.querySelectorAll('.katex')).toHaveLength(2);
+      },
+    );
+
     it('preserves literal dollars in code and escaped amounts', () => {
       const { container } = show('`$50 each` and \\$50 each.\n\n```text\n$100 total\n```');
       expect(container.querySelectorAll('code')[0].textContent).toBe('$50 each');

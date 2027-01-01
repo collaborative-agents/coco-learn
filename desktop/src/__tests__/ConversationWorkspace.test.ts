@@ -7,9 +7,11 @@ import {
   readConversations,
   saveConversation,
   saveConversationDirectory,
+  setConversationAccount,
 } from '../main/conversation-store';
 
 jest.mock('electron', () => ({ app: { getPath: jest.fn() } }));
+beforeEach(() => setConversationAccount(() => 'participant-1'));
 
 it('upgrades a draft title after a seeded greeting and preserves it on later turns', () => {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'coco-title-'));

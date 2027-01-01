@@ -87,6 +87,7 @@ function formatMetricLatency(ms?: number): string {
 }
 
 function suggestionToolLabel(suggestion: InstantSuggestion): string {
+  if (suggestion.targetTool === 'coco') return 'Coco';
   const preferred = (suggestion.availableTools ?? []).find(
     (tool) => tool.id === suggestion.targetTool,
   );

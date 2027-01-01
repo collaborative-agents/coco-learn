@@ -1,6 +1,7 @@
 """Local SDK bridge: pi owns execution; Coco owns models, context and tools."""
 
 import asyncio
+import copy
 import hmac
 import json
 import logging
@@ -10,6 +11,7 @@ import time
 import uuid
 from collections.abc import Callable
 from datetime import datetime
+from pathlib import Path
 from typing import Literal
 
 from external_api.llm import chat_completion
@@ -21,6 +23,9 @@ from pydantic import BaseModel, Field
 
 logger = logging.getLogger(__name__)
 MODEL_IDLE_SECONDS = 90
+AGENT_SYSTEM_PROMPT = Path(__file__).with_name("agent_system_prompt.txt").read_text(
+    encoding="utf-8"
+)
 
 
 class CompletionRequest(BaseModel):
@@ -41,6 +46,8 @@ class TurnRequest(BaseModel):
     user_text: str
     text: str
     metrics: dict | None = None
+    four_d_dimension: str | None = None
+    teaching_depth: str | None = None
 
 
 class SessionRequest(BaseModel):
@@ -82,11 +89,10 @@ def create_pi_router(get_tutor: Callable[[], TutorSystem | None]) -> APIRouter:
     async def context(tutor: TutorSystem = Depends(system)):
         return {
             "model": tutor.tutor_agent.model,
-            "instructions": tutor.tutor_agent.prompt,
+            "instructions": AGENT_SYSTEM_PROMPT,
             "profile": "\n\n".join(
                 [
                     tutor._user_name_context_block(),
-                    tutor._ai_tools_context_block(),
                     tutor._curriculum_context_block(),
                     f"Current task: {tutor.problem_statement}",
                     f"User memory: {tutor.memory}",
@@ -123,6 +129,17 @@ def create_pi_router(get_tutor: Callable[[], TutorSystem | None]) -> APIRouter:
         tutor.memory = req.memory
         tutor.set_ai_tools(req.ai_tools)
         tutor.restore_conversation(req.messages)
+        # A fresh TutorSystem starts with an empty curriculum. Carry progress
+        # over so the agent's <curriculum_state> reflects what was coached: the
+        # foreground conversation shares the coaching tutor's state; others keep
+        # their own between turns.
+        source = (
+            get_tutor() if session_id == active_session else None
+        ) or sessions.get(session_id)
+        if source is not None and hasattr(source, "curriculum_state"):
+            tutor.curriculum_state = copy.deepcopy(source.curriculum_state)
+            tutor.competency_counts = copy.deepcopy(source.competency_counts)
+            tutor.intervention_count = source.intervention_count
         sessions[session_id] = tutor
         return await context(tutor)
 
@@ -167,6 +184,10 @@ def create_pi_router(get_tutor: Callable[[], TutorSystem | None]) -> APIRouter:
                 f"[{ts}] [Tutor]: {req.text}",
             ]
         )
+        dimension = (req.four_d_dimension or "").strip().lower()
+        coached = dimension in TutorSystem._4d_competencies()
+        if coached:
+            tutor._update_curriculum_state("teaching_moment", dimension)
         # Keep coaching aware of foreground replies, without importing a
         # background conversation into the currently selected task.
         if x_coco_session and x_coco_session == active_session:
@@ -174,6 +195,10 @@ def create_pi_router(get_tutor: Callable[[], TutorSystem | None]) -> APIRouter:
             if foreground is not None and foreground is not tutor:
                 foreground._chat_messages.extend(tutor._chat_messages[-2:])
                 foreground.conversation_history.extend(tutor.conversation_history[-2:])
+                # The judge and instant suggestions read the coaching tutor's
+                # curriculum, so a coached chat reply counts there too.
+                if coached:
+                    foreground._update_curriculum_state("teaching_moment", dimension)
         if req.metrics is not None:
             tutor._log_tutor_call(
                 "pi_agent",

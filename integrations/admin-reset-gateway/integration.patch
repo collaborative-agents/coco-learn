@@ -1,0 +1,209 @@
+diff --git a/server/coco_gateway/main.py b/server/coco_gateway/main.py
+index 4fd3eca..e2418aa 100644
+--- a/server/coco_gateway/main.py
++++ b/server/coco_gateway/main.py
+@@ -21,6 +21,7 @@ from motor.motor_asyncio import AsyncIOMotorClient
+ from pydantic import BaseModel, ConfigDict, Field
+ from pymongo import ASCENDING
+
++from coco_gateway.admin_reset import register_admin_reset
+ from coco_gateway.dashboard import register_dashboard_routes
+ from coco_gateway.design import register_design_routes
+ from coco_gateway.faq import register_faq_routes
+@@ -437,6 +438,7 @@ def create_app(database=None, router_database=None) -> FastAPI:
+     register_social_routes(app, db, authenticated_participant, "coco-learn")
+     register_design_routes(app, db, authenticated_participant)
+     register_training_routes(app, db, authenticated_participant, version_id)
++    register_admin_reset(app, db, authenticated_participant)
+     register_dashboard_routes(app, db, authenticated_participant, version_id)
+     register_grading_routes(
+         app,
+diff --git a/server/coco_gateway/admin_reset.py b/server/coco_gateway/admin_reset.py
+new file mode 100644
+index 0000000..af1dccc
+--- /dev/null
++++ b/server/coco_gateway/admin_reset.py
+@@ -0,0 +1,85 @@
++"""Self-only debug reset. No participant selector and no account deletion."""
++
++import asyncio
++import hashlib
++import re
++import secrets
++import shutil
++from typing import Literal
++
++from fastapi import Depends, HTTPException
++from pydantic import BaseModel, ConfigDict
++
++from coco_gateway.training import make_admin_dependency, material_root, utcnow
++
++
++class ResetConfirmation(BaseModel):
++    model_config = ConfigDict(extra="forbid")
++    confirm: Literal["DELETE MY PROGRESS"]
++
++
++def submission_paths(actor, design):
++    root = material_root()
++    key = hashlib.sha256(actor.encode()).hexdigest()
++    folders = [root / name / key for name in (
++        "day-submissions", "pre-assessments", "post-assessments"
++    )]
++    files = []
++    for day in (design or {}).get("days", {}).values():
++        if not day.get("file"):
++            continue
++        name = day["file"]["storage_id"]
++        if not re.fullmatch("[a-f0-9]{32}", name):
++            raise HTTPException(409, "Invalid workshop file reference.")
++        files.append(root / "design-submissions" / name)
++    for target in folders + files:
++        if target.resolve() != target:
++            raise HTTPException(409, "Unexpected link in submission storage.")
++    return folders, files
++
++
++def remove_submissions(folders, files):
++    for folder in folders:
++        if folder.exists():
++            shutil.rmtree(folder)
++    for file in files:
++        file.unlink(missing_ok=True)
++
++
++def register_admin_reset(app, db, authenticated_participant):
++    admin = make_admin_dependency(db, authenticated_participant)
++
++    @app.post("/api/study/admin/reset-my-progress")
++    async def reset_my_progress(
++        body: ResetConfirmation, actor=Depends(admin), database=Depends(db)
++    ):
++        # A grader must not publish results for submissions being removed.
++        owner = {"participant": actor}
++        if await database.GradingJobs.find_one({**owner, "status": "running"}):
++            raise HTTPException(409, "Wait for grading to finish and try again.")
++        account = {"_id": actor}
++        sessions = await database.Sessions.distinct("_id", {"user_id": actor})
++        design = await database.DesignProgress.find_one(account)
++        paths = submission_paths(actor, design)
++        await database.StudyAudit.insert_one({
++            "_id": secrets.token_hex(16),
++            "action": "admin_self_reset_requested", "actor": actor,
++            "target": actor, "at": utcnow(),
++        })
++        # All operations can be retried. Keep ownership references until the
++        # corresponding files and child documents have been removed.
++        await database.GradingJobs.delete_many({**owner, "status": {"$ne": "running"}})
++        if await database.GradingJobs.find_one(owner):
++            raise HTTPException(409, "Wait for grading to finish and try again.")
++        await asyncio.to_thread(remove_submissions, *paths)
++        await database.GradingResults.delete_many(owner)
++        await database.GradeReports.delete_many(owner)
++        await database.DesignProgress.delete_one(account)
++        await database.TrainingProgress.delete_one(account)
++        await database.PreAssessments.delete_one(account)
++        await database.PostAssessments.delete_one(account)
++        await database.Users.update_one(account, {"$unset": {"agent101": ""}})
++        await database.Notifications.delete_many({"user_id": actor})
++        await database.Messages.delete_many({"sid": {"$in": sessions}})
++        await database.Sessions.delete_many({"user_id": actor, "_id": {"$in": sessions}})
++        return {"success": True, "user_id": actor, "session_ids": sessions}
+diff --git a/server/tests/test_admin_reset.py b/server/tests/test_admin_reset.py
+new file mode 100644
+index 0000000..21f5321
+--- /dev/null
++++ b/server/tests/test_admin_reset.py
+@@ -0,0 +1,92 @@
++import hashlib
++from datetime import UTC, datetime, timedelta
++
++import mongomock
++import pytest
++from coco_gateway.main import create_app, token_digest
++from fastapi.testclient import TestClient
++from mongomock_motor import AsyncMongoMockClient
++
++ROUTE = "/api/study/admin/reset-my-progress"
++BODY = {"confirm": "DELETE MY PROGRESS"}
++
++
++@pytest.fixture
++def setup(monkeypatch, tmp_path):
++    monkeypatch.setenv("COCO_TRAINING_DIR", str(tmp_path))
++    mongo = mongomock.MongoClient()
++    db = mongo.study
++    with TestClient(create_app(AsyncMongoMockClient(mock_mongo_client=mongo).study)) as client:
++        for user in ("alice", "bob"):
++            db.Users.insert_one({
++                "_id": user, "participant_id_normalized": user,
++                "study_admin": user == "alice", "agent101": {"tool": {}},
++            })
++            db.AuthSessions.insert_one({
++                "_id": token_digest(user), "user_id": user,
++                "expires_at": datetime.now(UTC) + timedelta(days=1),
++            })
++            db.Sessions.insert_one({"_id": user, "user_id": user})
++            db.Messages.insert_one({"sid": user})
++            db.Notifications.insert_one({"user_id": user})
++            for name in ("GradingResults", "GradingJobs", "GradeReports"):
++                db[name].insert_one({"participant": user, "status": "done"})
++            for name in ("PreAssessments", "PostAssessments", "TrainingProgress"):
++                db[name].insert_one({"_id": user})
++            key = hashlib.sha256(user.encode()).hexdigest()
++            for folder in ("day-submissions", "pre-assessments", "post-assessments"):
++                directory = tmp_path / folder / key
++                directory.mkdir(parents=True)
++                (directory / "result").write_text(user)
++            design = tmp_path / "design-submissions" / (user[0] * 32)
++            design.parent.mkdir(exist_ok=True)
++            design.write_text(user)
++            db.DesignProgress.insert_one({
++                "_id": user, "days": {"1": {"file": {"storage_id": design.name}}}
++            })
++
++        def reset(user="alice", body=BODY):
++            headers = {"Authorization": f"Bearer {user}"} if user else {}
++            return client.post(ROUTE, headers=headers, json=body)
++
++        yield db, reset
++
++
++def test_self_only_and_confirmed(setup):
++    db, reset = setup
++    assert reset(None).status_code == 401
++    assert reset("bob").status_code == 403
++    assert reset(body={}).status_code == 422
++    assert reset(body={**BODY, "user_id": "bob"}).status_code == 422
++    assert db.TrainingProgress.count_documents({}) == 2
++
++
++def test_wait_for_grading(setup):
++    db, reset = setup
++    db.GradingJobs.insert_one({"participant": "alice", "status": "running"})
++    assert reset().status_code == 409
++    assert db.Sessions.count_documents({}) == 2
++
++
++def test_reset_only_own_data_and_can_retry(setup, tmp_path):
++    db, reset = setup
++    assert reset().json() == {"success": True, "user_id": "alice", "session_ids": ["alice"]}
++    assert reset().json()["session_ids"] == []
++    for name in ("TrainingProgress", "DesignProgress", "PreAssessments", "PostAssessments",
++                 "Sessions", "Messages", "Notifications", "GradingJobs", "GradingResults", "GradeReports"):
++        assert db[name].count_documents({}) == 1
++        assert "bob" in str(db[name].find_one({}))
++    assert db.Users.find_one({"_id": "alice"})["study_admin"]
++    assert "agent101" not in db.Users.find_one({"_id": "alice"})
++    assert "agent101" in db.Users.find_one({"_id": "bob"})
++    assert [f.read_text() for f in tmp_path.rglob("*") if f.is_file()] == ["bob"] * 4
++
++
++def test_rejects_invalid_upload_reference_before_removing_data(setup):
++    db, reset = setup
++    db.DesignProgress.update_one(
++        {"_id": "alice"}, {"$set": {"days.1.file.storage_id": "../bob"}}
++    )
++    assert reset().status_code == 409
++    assert db.GradingJobs.count_documents({}) == 2
++    assert db.Sessions.count_documents({}) == 2

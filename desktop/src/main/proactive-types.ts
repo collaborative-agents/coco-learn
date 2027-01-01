@@ -50,5 +50,6 @@ export interface SuggestionObservation {
   image_paths?: string[];
   intervention_source?: 'judge';
   trigger_type?: string;
+  opportunity_action?: string;
   teaching_depth?: 'introduce' | 'reinforce' | 'deepen' | 'not_applicable';
 }

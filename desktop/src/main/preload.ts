@@ -78,6 +78,7 @@ export type Channels =
   | 'study-admin-role'
   | 'study-admin-tutoring'
   | 'study-student-mode'
+  | 'admin-reset-self'
   | 'study-upload-pre-assessment-toolkit'
   | 'pre-assessment-execution-state'
   | 'pre-assessment-start-execution'

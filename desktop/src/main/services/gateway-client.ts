@@ -2,6 +2,7 @@ import { randomUUID } from 'crypto';
 import { readHarnessVersion } from './harness-version';
 import type { HarnessVersion } from './harness-version';
 import type { SessionStartTrigger } from '../../shared/session-start';
+import type { GatewayOutbox, GatewayOutboxEntry } from './gateway-outbox';
 
 export class GatewayHttpError extends Error {
   constructor(public readonly status: number, message: string) {
@@ -33,12 +34,58 @@ interface GatewayLogger {
   warn(message: string): void;
 }
 
+/** What the Gateway stores about a session when the desktop registers it. */
+export interface GatewaySessionRegistration {
+  startedAt?: Date;
+  startTrigger?: SessionStartTrigger;
+  startMessage?: string;
+  /**
+   * Origin of sessions that are not tutoring sessions, such as Agent 101
+   * chapter chats. Sent as `session_kind` rather than `start_trigger`, which
+   * the Gateway validates against the tutoring triggers (an unknown value is a
+   * 422 and would lose the session). The Gateway ignores unknown fields until
+   * it stores this one.
+   */
+  sessionKind?: 'agent101_chapter';
+}
+
 interface CocoGatewayClientOptions {
   gatewayUrl: string;
   fetchImpl?: typeof fetch;
   logger?: GatewayLogger;
   harnessVersionProvider?: () => HarnessVersion;
+  /** Persists message writes that failed with a network error or 5xx. */
+  outbox?: GatewayOutbox;
+  /** Registration details the app knows for a session (e.g. Agent 101). */
+  describeSession?: (
+    sessionId: string,
+  ) => GatewaySessionRegistration | undefined;
 }
+
+export interface GatewaySessionStatus {
+  exists: boolean;
+  messageCount: number;
+}
+
+export interface GatewayBackfillMessage {
+  id: string;
+  role: 'user' | 'coco';
+  content: string;
+  ts: Date;
+}
+
+type GatewayWriteResult =
+  | { ok: true }
+  | { ok: false; status?: number; error: string };
+
+// Network failures and server errors are worth replaying; other 4xx are not.
+const isRetryable = (result: GatewayWriteResult) =>
+  !result.ok && (result.status === undefined || result.status >= 500);
+
+// A missing or expired sign-in is not the write's fault: keep it until the
+// next sign-in, which flushes the outbox.
+const shouldQueue = (result: GatewayWriteResult) =>
+  isRetryable(result) || (!result.ok && result.status === 401);
 
 export interface GatewaySessionCompletion {
   endedAt: Date;
@@ -131,18 +178,39 @@ export class CocoGatewayClient {
 
   private authToken: string | null = null;
 
+  private readonly outbox?: GatewayOutbox;
+
+  private readonly describeSession?: CocoGatewayClientOptions['describeSession'];
+
+  /** In-flight or successful session registrations, per account and session. */
+  private readonly registrations = new Map<
+    string,
+    Promise<GatewayWriteResult>
+  >();
+
+  /** Explicit registration details, kept so a failed registration can retry. */
+  private readonly sessionDetails = new Map<
+    string,
+    GatewaySessionRegistration
+  >();
+
+  private flushing: Promise<void> | null = null;
+
   constructor(options: CocoGatewayClientOptions) {
     this.gatewayUrl = options.gatewayUrl.replace(/\/+$/, '');
     this.fetchImpl = options.fetchImpl ?? fetch;
     this.logger = options.logger ?? silentLogger;
     this.harnessVersionProvider =
       options.harnessVersionProvider ?? readHarnessVersion;
+    this.outbox = options.outbox;
+    this.describeSession = options.describeSession;
     this.userId = process.env.COCO_GATEWAY_USER_ID?.trim() || null;
   }
 
   static fromEnvironment(
     logger?: GatewayLogger,
     defaultGatewayUrl = '',
+    options: Pick<CocoGatewayClientOptions, 'outbox' | 'describeSession'> = {},
   ): CocoGatewayClient | null {
     if (process.env.COCO_GATEWAY_ENABLED === '0') return null;
     const gatewayUrl = (
@@ -152,7 +220,7 @@ export class CocoGatewayClient {
       logger?.info('[Gateway] disabled; set COCO_GATEWAY_URL to enable');
       return null;
     }
-    return new CocoGatewayClient({ gatewayUrl, logger });
+    return new CocoGatewayClient({ gatewayUrl, logger, ...options });
   }
 
   setUserId(userId: string | null): void {
@@ -162,6 +230,7 @@ export class CocoGatewayClient {
   setAuthSession(token: string, participantId: string): void {
     this.authToken = token;
     this.setUserId(participantId);
+    void this.flushOutbox();
   }
 
   clearAuthSession(): void {
@@ -199,6 +268,7 @@ export class CocoGatewayClient {
       const participantId = String(result.participant_id ?? '');
       if (!participantId) throw new Error('Invalid account response.');
       this.setUserId(participantId);
+      void this.flushOutbox();
       return { participantId };
     } catch (error) {
       this.clearAuthSession();
@@ -245,15 +315,54 @@ export class CocoGatewayClient {
     startedAt = new Date(),
     startMessage?: string,
   ): Promise<void> {
+    await this.ensureSessionRegistered(sessionId, {
+      startTrigger,
+      startedAt,
+      startMessage,
+    });
+  }
+
+  /**
+   * Create the Gateway session once per account and session id. Message writes
+   * await this, so a local conversation never assumes the Gateway has it. The
+   * Gateway treats a duplicate `_id` as success, so re-registering is safe.
+   */
+  async ensureSessionRegistered(
+    sessionId: string,
+    details?: GatewaySessionRegistration,
+  ): Promise<boolean> {
+    if (details && !this.sessionDetails.has(sessionId))
+      this.sessionDetails.set(sessionId, details);
+    return (
+      await this.registerSession(sessionId, () => this.sessionBody(sessionId))
+    ).ok;
+  }
+
+  private registrationKey(sessionId: string): string {
+    return `${this.userId ?? ''}\n${sessionId}`;
+  }
+
+  private sessionBody(
+    sessionId: string,
+    fallback: GatewaySessionRegistration = {},
+  ): Record<string, unknown> {
+    // What the app knows about the conversation (e.g. an Agent 101 chapter)
+    // outranks how this particular write happened to start it.
+    const details =
+      this.describeSession?.(sessionId) ??
+      this.sessionDetails.get(sessionId) ??
+      fallback;
     const tutorModel = process.env.TUTOR_MODEL?.trim();
     const observerModel = process.env.OBSERVER_MODEL?.trim();
     const harness = this.harnessVersionProvider();
-    await this.post('/api/storage/sessions', {
+    const startMessage = details.startMessage?.trim();
+    return {
       _id: sessionId,
       user_id: this.userId,
-      started_at: startedAt.toISOString(),
-      start_trigger: startTrigger,
-      ...(startMessage?.trim() ? { start_message: startMessage.trim() } : {}),
+      started_at: (details.startedAt ?? new Date()).toISOString(),
+      ...(details.startTrigger ? { start_trigger: details.startTrigger } : {}),
+      ...(details.sessionKind ? { session_kind: details.sessionKind } : {}),
+      ...(startMessage ? { start_message: startMessage } : {}),
       ...(tutorModel ? { tutor_model: tutorModel } : {}),
       ...(observerModel ? { observer_model: observerModel } : {}),
       ...(harness.gitCommitSha ? { git_commit_sha: harness.gitCommitSha } : {}),
@@ -262,13 +371,38 @@ export class CocoGatewayClient {
       ...(harness.gitDirty !== undefined
         ? { git_dirty: harness.gitDirty }
         : {}),
-    });
+    };
+  }
+
+  private registerSession(
+    sessionId: string,
+    body: () => Record<string, unknown>,
+  ): Promise<GatewayWriteResult> {
+    const key = this.registrationKey(sessionId);
+    const existing = this.registrations.get(key);
+    if (existing) return existing;
+    const attempt = this.send('/api/storage/sessions', 'POST', body()).then(
+      (result) => {
+        if (!result.ok) {
+          this.logger.warn(
+            `[Gateway] POST /api/storage/sessions failed: ${result.error}`,
+          );
+          // Let the next write for this session try again.
+          if (this.registrations.get(key) === attempt)
+            this.registrations.delete(key);
+        }
+        return result;
+      },
+    );
+    this.registrations.set(key, attempt);
+    return attempt;
   }
 
   async endSession(
     sessionId: string,
     completion: GatewaySessionCompletion,
   ): Promise<void> {
+    await this.ensureSessionRegistered(sessionId);
     await this.patch(`/api/storage/sessions/${sessionId}/end`, {
       ended_at: completion.endedAt.toISOString(),
       recap_completed_at: completion.recapCompletedAt.toISOString(),
@@ -294,8 +428,9 @@ export class CocoGatewayClient {
       role === 'coco' && turnTiming
         ? turnTiming.responseCompletedAt
         : new Date();
-    await this.post('/api/storage/messages', {
-      _id: randomUUID(),
+    const id = randomUUID();
+    const message = {
+      _id: id,
       sid: sessionId,
       a: {
         type: role === 'user' ? 'user' : 'AITutor',
@@ -333,7 +468,157 @@ export class CocoGatewayClient {
               : {}),
           }
         : {}),
-    });
+    };
+    // A session first seen through a message write gets registered here; a
+    // user's message is what started it unless the session says otherwise.
+    const session = () =>
+      this.sessionBody(sessionId, {
+        startTrigger:
+          role === 'user' && content.trim() ? 'user_message' : undefined,
+      });
+    const { userId } = this;
+    const result = await this.deliverMessage(message, session);
+    if (result.ok) {
+      if (this.outbox) void this.flushOutbox();
+      return;
+    }
+    this.logger.warn(
+      `[Gateway] POST /api/storage/messages failed: ${result.error}`,
+    );
+    if (shouldQueue(result) && this.outbox && userId) {
+      this.outbox.add({
+        id,
+        userId,
+        queuedAt: Date.now(),
+        session: session(),
+        message,
+      });
+      this.logger.info(`[Gateway] queued message ${id} for retry`);
+    }
+  }
+
+  /** Register the message's session first; on a 404, register and retry once. */
+  private async deliverMessage(
+    message: Record<string, unknown>,
+    session: () => Record<string, unknown>,
+  ): Promise<GatewayWriteResult> {
+    const sessionId = String(message.sid);
+    const registration = await this.registerSession(sessionId, session);
+    if (!registration.ok && isRetryable(registration)) return registration;
+    let result = await this.send('/api/storage/messages', 'POST', message);
+    if (!result.ok && result.status === 404) {
+      this.registrations.delete(this.registrationKey(sessionId));
+      const retried = await this.registerSession(sessionId, session);
+      if (!retried.ok) return retried;
+      result = await this.send('/api/storage/messages', 'POST', message);
+    }
+    return result;
+  }
+
+  /** Replay this account's queued message writes, oldest first. */
+  flushOutbox(): Promise<void> {
+    const { outbox, userId } = this;
+    if (!outbox || !userId || !this.authToken) return Promise.resolve();
+    if (this.flushing) return this.flushing;
+    const replay = async ([entry, ...rest]: GatewayOutboxEntry[]) => {
+      if (!entry || this.userId !== userId) return;
+      const result = await this.deliverMessage(
+        entry.message,
+        () => entry.session,
+      );
+      if (!result.ok && shouldQueue(result)) {
+        this.logger.warn(
+          `[Gateway] queued writes still failing: ${result.error}`,
+        );
+        return;
+      }
+      if (!result.ok)
+        this.logger.warn(
+          `[Gateway] dropping queued message ${entry.id}: ${result.error}`,
+        );
+      outbox.remove(userId, entry.id);
+      await replay(rest);
+    };
+    this.flushing = replay(outbox.read(userId))
+      .catch((error) =>
+        this.logger.warn(`[Gateway] outbox flush failed: ${String(error)}`),
+      )
+      .finally(() => {
+        this.flushing = null;
+      });
+    return this.flushing;
+  }
+
+  /** Periodically replay queued writes; returns a function that stops it. */
+  startOutboxFlush(intervalMs = 60_000): () => void {
+    const timer = setInterval(() => {
+      void this.flushOutbox();
+    }, intervalMs);
+    timer.unref?.();
+    return () => clearInterval(timer);
+  }
+
+  /** Whether the Gateway has this session for the signed-in user, and its size. */
+  async sessionStatus(sessionId: string): Promise<GatewaySessionStatus> {
+    const result = await this.requestJson(
+      `/api/storage/sessions/${encodeURIComponent(sessionId)}/status`,
+      'GET',
+    );
+    const messageCount = result.message_count;
+    if (typeof messageCount !== 'number' || !Number.isFinite(messageCount))
+      throw new Error('Invalid session status from Coco Gateway.');
+    return { exists: result.exists === true, messageCount };
+  }
+
+  /**
+   * Upload a saved conversation the Gateway never received, oldest first, as
+   * `backfilled` messages. Message ids are supplied by the caller and must be
+   * deterministic so a repeated upload is a no-op on the Gateway. Returns false
+   * after queueing the first write worth retrying, so the caller can stop.
+   */
+  async backfillSession(
+    sessionId: string,
+    details: GatewaySessionRegistration,
+    messages: GatewayBackfillMessage[],
+  ): Promise<boolean> {
+    const session = () => this.sessionBody(sessionId, details);
+    const { userId } = this;
+    const upload = async ([
+      next,
+      ...rest
+    ]: GatewayBackfillMessage[]): Promise<boolean> => {
+      if (!next) return true;
+      const message = {
+        _id: next.id,
+        sid: sessionId,
+        a:
+          next.role === 'user'
+            ? { type: 'user', id: userId || 'local-user' }
+            : { type: 'AITutor', id: 'AITutor' },
+        content: next.content,
+        ts: next.ts.toISOString(),
+        backfilled: true,
+      };
+      const result = await this.deliverMessage(message, session);
+      if (!result.ok) {
+        this.logger.warn(
+          `[Gateway] backfill of ${sessionId} message ${next.id} failed: ${result.error}`,
+        );
+        if (shouldQueue(result)) {
+          if (this.outbox && userId)
+            this.outbox.add({
+              id: next.id,
+              userId,
+              queuedAt: Date.now(),
+              session: session(),
+              message,
+            });
+          return false;
+        }
+      }
+      return upload(rest);
+    };
+    return upload(messages);
   }
 
   async addNotification(notification: GatewayNotification): Promise<void> {
@@ -388,6 +673,16 @@ export class CocoGatewayClient {
     method: 'POST' | 'PATCH',
     body: object,
   ): Promise<void> {
+    const result = await this.send(path, method, body);
+    if (!result.ok)
+      this.logger.warn(`[Gateway] ${method} ${path} failed: ${result.error}`);
+  }
+
+  private async send(
+    path: string,
+    method: 'POST' | 'PATCH',
+    body: object,
+  ): Promise<GatewayWriteResult> {
     try {
       const response = await this.fetchImpl(`${this.gatewayUrl}${path}`, {
         method,
@@ -399,9 +694,23 @@ export class CocoGatewayClient {
         },
         body: JSON.stringify(body),
       });
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      if (response.ok) return { ok: true };
+      let detail = '';
+      try {
+        detail = (await response.text?.()) ?? '';
+      } catch {
+        // The status alone is enough to decide what to do next.
+      }
+      // A replayed write that already landed: Mongo rejects the duplicate _id.
+      if (response.status === 500 && /E11000|duplicate key/i.test(detail))
+        return { ok: true };
+      return {
+        ok: false,
+        status: response.status,
+        error: `HTTP ${response.status}`,
+      };
     } catch (error) {
-      this.logger.warn(`[Gateway] ${method} ${path} failed: ${String(error)}`);
+      return { ok: false, error: String(error) };
     }
   }
 

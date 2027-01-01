@@ -1,3 +1,4 @@
+import { resetAdmin } from './admin-reset';
 import { learningIntroduction, nextLearningStep, onboardingReminder, type LearningEvent } from '../shared/learning-introduction';
 import {
   gettingStartedStatusPath, hasCompletedGame, readLearningProgress, reminderStep, saveLearningProgress,
@@ -110,6 +111,9 @@ import type { SessionContextInput } from './services/pi-harness';
 import isChatOutOfView from './services/chat-visibility';
 import AgentProgressReminder from './services/agent-progress-reminder';
 import { CocoGatewayClient, GatewayHttpError } from './services/gateway-client';
+import { createGatewayOutbox } from './services/gateway-outbox';
+import gatewaySessionDetails from './services/gateway-session-details';
+import backfillGatewayConversations from './services/gateway-backfill';
 import { createTutoringAccessRefresher, tutoringAccessFromPolicy } from './services/tutoring-access';
 import {
   clearAuthSession,
@@ -140,6 +144,7 @@ import {
   restorableMessages,
   saveConversation,
   saveConversationDirectory,
+  setConversationAccount,
   setConversationEnded,
   settleStoredReply,
 } from './conversation-store';
@@ -554,6 +559,8 @@ let resumableSessionId: string | null = null;
 const activeChatRequests = new Set<string>();
 const readConversations = () =>
   readStoredConversations((requestId) => activeChatRequests.has(requestId));
+// Saved chats are read and written only for the signed-in account.
+setConversationAccount(() => (hasInterfaceSession() ? currentUserId : null));
 const chatStreams = new ChatStreamStore();
 let pendingTaskLabel: string | null = null;
 // The struggle time chosen for the current session. Re-sent whenever sensing
@@ -650,6 +657,58 @@ ipcMain.handle('study-student-mode', async (_event, enabled?: unknown) => {
     createTray();
   }
   return { available, enabled: available && adminStudentMode };
+});
+let resettingAdmin = false;
+ipcMain.handle('admin-reset-self', async (event, mode: unknown) => {
+  const owner = chatWindow;
+  const client = gatewayClient;
+  if (!owner || event.sender !== owner.webContents || !client || resettingAdmin)
+    throw Error('Open Training in the signed-in Coco window to reset.');
+  resettingAdmin = true;
+  try {
+    await resetAdmin(mode, {
+      root: app.getPath('userData'),
+      gateway: client,
+      currentAdmin: () => isAuthenticated && !isQuitting && !interfacePreview &&
+        !owner.isDestroyed() && owner === chatWindow && client === gatewayClient &&
+        canSkipPrerequisites() ? currentUserId : null,
+      busy: () => agentRuns.busy || Boolean(currentUserId &&
+        runnerTutorial.state(currentUserId)?.starterBuild === 'building'),
+      confirm: async (action, user) => {
+        const deleting = action === 'delete-progress';
+        const { response } = await dialog.showMessageBox(owner, {
+          type: 'warning',
+          buttons: ['Cancel', deleting ? 'Delete all progress and log out' : 'Clear caches and log out'],
+          defaultId: 0, cancelId: 0, noLink: true,
+          message: deleting ? `Delete all progress for ${user}?` : `Replay onboarding for ${user}?`,
+          detail: (deleting
+            ? 'This permanently deletes your study progress, submissions, assessments, grades, Agent 101 progress and Coco chat history on this computer and in the cloud. This cannot be undone.'
+            : 'This clears your local onboarding state, tutorial game and app caches. Training progress, submissions and chats stay saved.') +
+            '\n\nCoco will sign you out and restart. Sign back in with the same account to start onboarding again. Your admin role and workspace files stay intact.',
+        });
+        return response === 1;
+      },
+      clearCaches: async () => {
+        const { session } = owner.webContents;
+        await Promise.all([session.clearCache(), session.clearCodeCaches({}), session.clearAuthCache()]);
+      },
+      finish: (warning) => {
+        clearAuthSession(app.getPath('userData'));
+        client.clearAuthSession();
+        isAuthenticated = false;
+        currentUserId = null;
+        currentStudyRole = null;
+        adminStudentMode = false;
+        delete process.env.LLM_ROUTER_API_KEY;
+        runnerTutorial.dispose();
+        if (warning) dialog.showErrorBox('Reset needs attention', warning);
+        app.relaunch();
+        app.quit();
+      },
+    });
+  } finally {
+    resettingAdmin = false;
+  }
 });
 ipcMain.on('getting-started-guide', (event, payload: { articleId?: unknown; phase?: unknown } = {}) => {
   if (!hasInterfaceSession() || event.sender !== chatWindow?.webContents) return;
@@ -869,6 +928,7 @@ ipcMain.on('automatic-suggestion-response', (event, response: {observationId?: s
   }
   showAdviceAvatar();
   recordAutomaticSuggestion(advice, 'bubble');
+  proactive.recordAvatarSuggestion(advice);
 });
 
 function recordAutomaticSuggestion(advice: import('../shared/automatic-suggestion').AutomaticSuggestion, surface: 'bubble' | 'notification') {
@@ -3444,6 +3504,7 @@ function applyAvatarVisibility(hidden: boolean): void {
     pendingAutomaticSuggestion = null;
     proactive.invalidateInvite();
     clearAvatarInvite('ignored');
+    proactive.clearAvatarSuggestion();
     proactive.dismissAdviceNotification();
     avatarWindow?.webContents.send('automatic-suggestion-clear', {});
     adviceAvatarActive = false;
@@ -4349,7 +4410,16 @@ ipcMain.on(
 // Forward an explicit user reaction (bubble engage/dismiss) to the sensing
 // server's /feedback endpoint, which logs it into the shared training data.
 ipcMain.removeAllListeners('training-feedback');
-ipcMain.on('training-feedback', async (_event, payload) => {
+ipcMain.on('training-feedback', async (event, payload) => {
+  // Closing advice beside Coco is reported here as dismiss feedback.
+  if (
+    event.sender === avatarWindow?.webContents &&
+    payload?.kind === 'dismiss' &&
+    payload.surface === 'bubble' &&
+    typeof payload.observation_id === 'string'
+  ) {
+    proactive.resolveAvatarSuggestion(payload.observation_id, 'dismissed');
+  }
   try {
     const sensingPort = process.env.SENSING_PORT || '8080';
     await axios.post(
@@ -4847,6 +4917,8 @@ const PRECOMPUTE_STATUSES = new Set([
 // the suggestion never presents a stack of competing "Open" actions. Falls
 // back to the first selected tool — then ChatGPT — if that category has none.
 function buildAvailableTools(preferredId?: string | null): AiToolButton[] {
+  if (preferredId === 'coco')
+    return [{ id: 'coco', label: 'Coco', category: 'agent' }];
   const { aiTools } = readProfile();
   const resolved = resolveAiTools(aiTools, preferredId);
   const category = preferredId ? parseAiTool(preferredId)?.category : undefined;
@@ -5062,6 +5134,9 @@ ipcMain.on(
     },
   ) => {
     if (payload?.surface === 'notification') proactive.dismissNotification();
+    if (payload?.surface === 'bubble' && payload.observationId) {
+      proactive.resolveAvatarSuggestion(payload.observationId, 'accepted');
+    }
 
     const suggestion = payload?.suggestion;
     if (!suggestion) return;
@@ -5116,10 +5191,10 @@ ipcMain.on(
     // reports its own outcome.)
     let acceptsInvite = payload.sessionInvite === true;
     if (proactive.acceptPreview(payload.sessionInviteId)) acceptsInvite = true;
-    if (acceptsInvite && !isSessionActive) {
+    if (!isSessionActive) {
       proactive.clearPendingObservation();
       await createProactiveTutorSession(
-        pendingTaskLabel || suggestion.title,
+        (acceptsInvite ? pendingTaskLabel : '') || suggestion.title,
         120,
         'proactive_suggestion',
         seed,
@@ -5129,7 +5204,7 @@ ipcMain.on(
 
     // A pop-up suggestion is already in the chat and the tutor's history, so
     // open it there rather than attaching it again as hidden context.
-    if (payload.observationId && chatSuggestions.has(payload.observationId)) {
+    if (!payload.execute && payload.observationId && chatSuggestions.has(payload.observationId)) {
       // Re-send the session too, in case the chat window was recreated.
       if (isSessionActive && currentSessionId) {
         openChatForSession(currentSessionId, pendingTaskLabel || '');
@@ -5380,6 +5455,8 @@ ipcMain.handle('get-chat-conversations', (_event, options?: { includeQuests?: bo
 
 ipcMain.removeHandler('save-chat-conversation');
 ipcMain.handle('save-chat-conversation', (_event, payload) => {
+  // A pending renderer autosave can arrive while the reset is restarting Coco.
+  if (!hasInterfaceSession()) return { success: false };
   saveConversation({
     ...(payload ?? {}),
     messages: chatStreams.overlay(payload?.sessionId, payload?.messages ?? []),
@@ -5637,6 +5714,20 @@ function endCurrentSession() {
     .catch((e) =>
       log.warn('Could not notify sensing server of session end:', e),
     );
+}
+
+// A chat belongs to the account it was started under. When the account
+// changes, drop the open chat and the chat window's copy of it, so nothing from
+// the previous account is shown, resumed, or saved under the next one.
+function leavePreviousAccountChat(previousUserId: string | null): void {
+  if (previousUserId === currentUserId) return;
+  log.info("[Chat] Account changed; closing the previous account's chat.");
+  if (isSessionActive) endCurrentSession();
+  void agentRuns.abort();
+  currentSessionId = null;
+  resumableSessionId = null;
+  pendingTaskLabel = null;
+  if (chatWindow && !chatWindow.isDestroyed()) chatWindow.destroy();
 }
 
 // ── Local chat turn ────────────────────────────────────────────────────────────
@@ -6196,6 +6287,27 @@ ipcMain.handle('set-user-id', async (event, userId) => {
   return { success: true };
 });
 
+// One-time upload of conversations lost to unregistered sessions. It runs in
+// the background after sign-in and defers itself (without being marked done)
+// until the Gateway can report which sessions it already has.
+function scheduleGatewayBackfill(): void {
+  const userId = currentUserId;
+  const client = gatewayClient;
+  if (!client || !userId || !isAuthenticated) return;
+  setTimeout(() => {
+    if (currentUserId !== userId || gatewayClient !== client) return;
+    backfillGatewayConversations({
+      gateway: client,
+      userDataPath: app.getPath('userData'),
+      userId,
+      currentUser: () =>
+        isAuthenticated && gatewayClient === client ? currentUserId : null,
+      conversations: () => readConversations(),
+      logger: log,
+    }).catch((error) => log.warn('[Backfill] failed:', error));
+  }, 10_000);
+}
+
 interface DesktopAuthCredentials {
   participantId?: string;
   email?: string;
@@ -6288,6 +6400,7 @@ const authenticate = async (
   mode: 'signin' | 'signup',
   credentials: DesktopAuthCredentials,
 ) => {
+  const previousUserId = currentUserId;
   if (!gatewayClient) {
     return {
       success: false,
@@ -6323,6 +6436,7 @@ const authenticate = async (
     pendingTrainingWelcome = null;
     currentUserId = session.participantId;
     isAuthenticated = true;
+    leavePreviousAccountChat(previousUserId);
     agent101.notifyAccountChanged();
     currentStudyRole = null;
     adminStudentMode = false;
@@ -6338,11 +6452,13 @@ const authenticate = async (
       clearAuthSession(app.getPath('userData'));
     }
     log.info(`[Auth] ${mode} succeeded for ${session.participantId}`);
+    scheduleGatewayBackfill();
     return { success: true, participantId: session.participantId };
   } catch (error) {
     log.warn(`[Auth] ${mode} failed: ${String(error)}`);
     currentUserId = null;
     isAuthenticated = false;
+    leavePreviousAccountChat(previousUserId);
     agent101.notifyAccountChanged();
     currentStudyRole = null;
     adminStudentMode = false;
@@ -6790,7 +6906,7 @@ const startObserver = () => {
         );
       }
       const offerSuggestion = instantSuggestionEligible && !suggestionDropped && !activeRunnerGuide;
-      const surfaceObservation = shouldSurfaceObservation(event);
+      const surfaceObservation = shouldSurfaceObservation(event, scenario);
 
       // Tier-2 friction events from the struggle/pause path arrive without an
       // observation_id, but the precompute cache and the renderer bubble must
@@ -6873,7 +6989,7 @@ const startObserver = () => {
       // The sensing-side Judge owns the invite decision. Keep the original
       // five-minute UI cooldown so repeated Judge ticks cannot make the session
       // invitation itself feel like a stream of disconnected suggestions.
-      if (!isSessionActive && !activeRunnerGuide && status === 'task_suggested' && taskLabel) {
+      if (scenario !== 'ai_upskilling' && !isSessionActive && !activeRunnerGuide && status === 'task_suggested' && taskLabel) {
         const now = Date.now();
         if (now - lastTaskSuggestionMs >= TASK_SUGGESTION_COOLDOWN_MS) {
           lastTaskSuggestionMs = now;
@@ -6947,7 +7063,20 @@ app
     gatewayClient = interfacePreview ? null : CocoGatewayClient.fromEnvironment(
       log,
       app.isPackaged ? PACKAGED_GATEWAY_URL : '',
+      {
+        // Failed message writes are replayed on sign-in and on an interval.
+        outbox: createGatewayOutbox(app.getPath('userData'), {
+          warn: (message) => log.warn(message),
+        }),
+        // Sessions first seen through a message write (resumed conversations,
+        // Agent 101 chapters, practice suggestions) are registered from here.
+        describeSession: (sessionId) =>
+          gatewaySessionDetails(
+            readConversations().find((saved) => saved.sessionId === sessionId),
+          ),
+      },
     );
+    gatewayClient?.startOutboxFlush();
 
     const storedAuth = interfacePreview ? null : readAuthSession(app.getPath('userData'));
     if (gatewayClient && storedAuth) {
@@ -6962,6 +7091,7 @@ app
         adminStudentMode = false;
         await configureParticipantRouterCredential();
         log.info(`[Auth] restored session for ${restored.participantId}`);
+        scheduleGatewayBackfill();
       } catch (error) {
         clearAuthSession(app.getPath('userData'));
     currentUserId = null;

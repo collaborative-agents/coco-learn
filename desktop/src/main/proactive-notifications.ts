@@ -13,6 +13,7 @@ import type {
   SuggestionObservation,
 } from './proactive-types';
 import type { SessionStartTrigger } from '../shared/session-start';
+import type { AutomaticSuggestion } from '../shared/automatic-suggestion';
 
 interface ProactiveNotificationsDependencies {
   ipc: Pick<IpcMain, 'on' | 'removeAllListeners'>;
@@ -322,6 +323,48 @@ export default function createProactiveNotifications(
       proactiveSuggestionOpen = false;
     });
     return true;
+  };
+
+  // ── Suggestion bubble ─────────────────────────────────────────────────────────
+  // Judge-approved advice shown beside Coco rather than in the corner pop-up.
+  // Like an avatar invite, it is recorded only once the renderer confirms the
+  // bubble is on screen, with the same fields the pop-up would record. Advice
+  // goes to exactly one placement, so the pop-up never records it as well.
+  let avatarSuggestion: {
+    observationId: string;
+    record: ActiveNotificationRecord;
+  } | null = null;
+
+  const recordAvatarSuggestion = (advice: AutomaticSuggestion) => {
+    if (avatarSuggestion?.observationId === advice.observationId) return;
+    resolveNotificationRecord(avatarSuggestion?.record ?? null, 'ignored');
+    avatarSuggestion = {
+      observationId: advice.observationId,
+      record: createNotificationRecord({
+        message: advice.suggestion.title,
+        notifType: 'proactive-suggestion',
+        actionLabel: 'Show me how →',
+        suggestion: advice.suggestion,
+        observationId: advice.observationId,
+        status: advice.status,
+        rawObservation: advice.rawObservation,
+        scenario: advice.scenario,
+      }),
+    };
+  };
+
+  const resolveAvatarSuggestion = (
+    observationId: string,
+    outcome: NotificationOutcome,
+  ) => {
+    if (avatarSuggestion?.observationId !== observationId) return;
+    resolveNotificationRecord(avatarSuggestion.record, outcome);
+    avatarSuggestion = null;
+  };
+
+  const clearAvatarSuggestion = () => {
+    resolveNotificationRecord(avatarSuggestion?.record ?? null, 'ignored');
+    avatarSuggestion = null;
   };
 
   // ── Session invite ────────────────────────────────────────────────────────────
@@ -698,6 +741,9 @@ export default function createProactiveNotifications(
     showNotification,
     showSessionInvite,
     clearAvatarInvite,
+    recordAvatarSuggestion,
+    resolveAvatarSuggestion,
+    clearAvatarSuggestion,
     get window() {
       return notificationWindow;
     },
@@ -724,6 +770,7 @@ export default function createProactiveNotifications(
     dispose: () => {
       latestInviteObservationId = undefined;
       clearAvatarInvite('ignored');
+      clearAvatarSuggestion();
       resolveNotificationRecord(activeNotificationRecord, 'ignored');
       notificationWindow?.destroy();
     },

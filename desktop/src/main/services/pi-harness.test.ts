@@ -244,3 +244,47 @@ test('tutorial file edits work with default permissions and no auto-answer or sa
   expect(approvalCount).toBe(0); expect(executed).toBe(2);
   expect(harness.hasWorkspaceAccess(directory)).toBe(false);
 });
+
+test('reports the reply 4D metadata on done and records it with the turn', async () => {
+  jest.mocked(loadPiRuntime).mockResolvedValueOnce({
+    createRuntime: async () => {
+      let listener: (event: unknown) => void = () => {};
+      return {
+        subscribe: (next: (event: unknown) => void) => {
+          listener = next;
+          return () => {};
+        },
+        dispose() {},
+        abort: async () => {},
+        setHistoryLength() {},
+        prompt: async () => {
+          listener({
+            type: 'message_update',
+            assistantMessageEvent: {
+              type: 'text_delta',
+              delta:
+                'Ask it to cite sources.\n<four_d_dimension>description</four_d_dimension>\n<teaching_depth>introduce</teaching_depth>',
+            },
+          });
+        },
+      };
+    },
+  } as never);
+  await run();
+  const done = emitted.mock.calls
+    .map(([event]) => event)
+    .find((event) => event.type === 'done');
+  expect(done).toMatchObject({
+    guidance: 'Ask it to cite sources.',
+    four_d_dimension: 'description',
+    teaching_depth: 'introduce',
+  });
+  const turn = jest
+    .mocked(fetch)
+    .mock.calls.find(([url]) => String(url).endsWith('/agent/turn'));
+  expect(JSON.parse(String(turn?.[1]?.body))).toMatchObject({
+    text: 'Ask it to cite sources.',
+    four_d_dimension: 'description',
+    teaching_depth: 'introduce',
+  });
+});

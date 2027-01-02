@@ -15,12 +15,13 @@ interface TrainingPanelDependencies {
   refreshAccess: () => Promise<void>;
   refreshTray: () => void;
   showPanel: () => void;
+  onAssessmentChange?: (active: boolean) => void;
 }
 
 /** Navigation and IPC wiring for the study Training panel and assessments. */
 export default function registerTrainingPanel(deps: TrainingPanelDependencies) {
   registerDesignCourse(deps.ipc, deps.root, deps.user, deps.canSkipPrerequisites, deps.gateway);
-  registerStudyIpc(deps.ipc, deps.gateway);
+  const assessments = registerStudyIpc(deps.ipc, deps.gateway, undefined, deps.onAssessmentChange);
   registerPreAssessmentIpc(
     deps.ipc,
     deps.root,
@@ -42,5 +43,5 @@ export default function registerTrainingPanel(deps: TrainingPanelDependencies) {
   };
   deps.ipc.on('open-training', openTraining);
 
-  return { openTraining };
+  return { openTraining, assessments };
 }

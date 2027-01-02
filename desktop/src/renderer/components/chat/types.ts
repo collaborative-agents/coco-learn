@@ -85,7 +85,8 @@ export interface ServiceHealthView {
 
 export interface SleepingServiceHealthView {
   checkedAt: number;
-  sleeping: true;
+  sleeping: boolean;
+  pauseReason?: string;
 }
 
 export type SystemPermissionTarget =

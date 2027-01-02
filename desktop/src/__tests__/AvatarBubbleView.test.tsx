@@ -148,3 +148,15 @@ describe('AvatarBubbleView', () => {
     });
   });
 });
+
+it('reports the painted observation ID when advice replaces a visible bubble', async () => {
+  jest.useFakeTimers();
+  try {
+    const { sendMessage, showBubble } = setup();
+    showBubble({ ...stuckBubble, observationId: undefined });
+    showBubble(stuckBubble);
+    expect(sendMessage).not.toHaveBeenCalledWith('avatar-bubble-painted', 'obs-1');
+    await act(async () => { jest.advanceTimersByTime(64); });
+    expect(sendMessage).toHaveBeenCalledWith('avatar-bubble-painted', 'obs-1');
+  } finally { jest.useRealTimers(); }
+});

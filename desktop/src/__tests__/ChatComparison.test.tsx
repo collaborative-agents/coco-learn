@@ -315,7 +315,11 @@ it('selects a curated skill from the normal input bar and sends it with the requ
   const original = invoke.getMockImplementation()!;
   invoke.mockImplementation(async (channel, payload) => {
     if (channel === 'tool-chapter-session') return null;
-    if (channel === 'model-chapter-progress') return { completedAt: 'today' };
+    if (
+      channel === 'model-chapter-progress' ||
+      channel === 'workflow-chapter-progress'
+    )
+      return { completedAt: 'today' };
     if (channel === 'curated-skills-list')
       return [
         {

@@ -190,9 +190,9 @@ function PetView() {
     const remove = ipc?.on('automatic-suggestion', (value: unknown) => {
       const advice = value as import('../shared/automatic-suggestion').AutomaticSuggestion;
       if (!advice?.observationId || !advice.suggestion?.title) return;
-      // Keep the lesson or suggestion the reader already has open. Never
-      // redirect a competing piece of advice to another desktop window.
-      if (sleepingRef.current || bubblePinnedRef.current || bubbleHoverRef.current) {
+      // A guide is resumable. Preserve pinned replies and advice being read.
+      const guide = bubbleRef.current?.runnerTutorial || bubbleRef.current?.gettingStarted;
+      if (sleepingRef.current || (bubblePinnedRef.current && !guide) || bubbleHoverRef.current) {
         ipc?.sendMessage('automatic-suggestion-response', { observationId: advice.observationId, shown: false });
         return;
       }
@@ -222,7 +222,14 @@ function PetView() {
 
   useEffect(() => {
     const off = window.electron?.ipcRenderer.on('runner-guide', (value: unknown) => {
-      if (value === null) { bubblePinnedRef.current = false; setBubble(null); setMood('idle'); return; }
+      if (value === null) {
+        if (!bubbleRef.current?.runnerTutorial) return;
+        bubblePinnedRef.current = false;
+        setBubble(null);
+        setMood('idle');
+        return;
+      }
+      if (bubbleRef.current?.observationId && bubblePinnedRef.current) return;
       const guide = value as import('../shared/runner-tutorial').RunnerGuide;
       if (!guide?.sessionId || typeof guide.text !== 'string') return;
       if (hideTimer.current) clearTimeout(hideTimer.current);
@@ -251,6 +258,7 @@ function PetView() {
 
   useEffect(() => {
     const cleanup = window.electron?.ipcRenderer.on('getting-started-guide', (value: unknown) => {
+      if (bubbleRef.current?.observationId && bubblePinnedRef.current) return;
       const articleId = (value as { articleId?: unknown } | undefined)?.articleId;
       const phase = (value as { phase?: unknown } | undefined)?.phase;
       const phases: GettingStartedPhase[] = ['intro', 'choose', 'reading', 'invite', 'first', 'first-done', 'create'];
@@ -529,8 +537,8 @@ function PetView() {
         suggestionTitle?: string;
       };
       if (!inviteId || !taskLabel) return;
-      // Keep the current lesson or suggestion; main drops this competing invite.
-      if (bubblePinnedRef.current) {
+      if (sleepingRef.current || bubbleHoverRef.current || (bubblePinnedRef.current &&
+          !bubbleRef.current?.runnerTutorial && !bubbleRef.current?.gettingStarted)) {
         ipc?.sendMessage('session-invite-busy', { inviteId });
         return;
       }

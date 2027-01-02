@@ -336,3 +336,20 @@ describe('Agent 101 chapter sessions', () => {
     expect(gatewaySessionDetails(undefined)).toBeUndefined();
   });
 });
+
+it('registers the first game once and ties its displayed suggestion and end to that ID', async () => {
+  const { client, calls } = setup();
+  const details = { sessionKind: 'first_game' as const, startedAt: new Date() };
+  await client.ensureSessionRegistered('first', details);
+  await client.ensureSessionRegistered('first', details);
+  await client.addNotification({
+    id: 'card', category: 'proactive_suggestion', notificationType: 'proactive-suggestion',
+    message: 'Try this', sessionId: 'first', observationId: 'obs', shownAt: new Date(),
+  });
+  await client.endSession('first', { endedAt: new Date(), recapCompletedAt: new Date(), quizSkipped: true, quizAnswered: false });
+  expect(calls()).toMatchObject([
+    { path: '/api/storage/sessions', body: { _id: 'first', session_kind: 'first_game' } },
+    { path: '/api/storage/notifications', body: { sid: 'first', observation_id: 'obs' } },
+    { path: '/api/storage/sessions/first/end', body: { quiz_skipped: true, quiz_answered: false } },
+  ]);
+});

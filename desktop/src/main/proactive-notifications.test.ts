@@ -100,6 +100,13 @@ function setup() {
   );
   return { controller, handlers, state, gateway, avatar, deps };
 }
+function present(t: ReturnType<typeof setup>) {
+  const window = t.controller.window as any;
+  window.emit('ready-to-show');
+  const id = window.webContents.send.mock.calls.at(-1)[1].notificationId;
+  t.handlers['notification-presented']({ sender: window.webContents }, id);
+}
+
 const payload = { message: 'Help?', actionLabel: 'Open' };
 beforeEach(() => {
   jest.useFakeTimers();
@@ -235,6 +242,8 @@ it('uses A for hidden-avatar advice without preparing or showing B', async () =>
   expect(BrowserWindow).toHaveBeenCalledTimes(1);
   expect(t.avatar.webContents.send).not.toHaveBeenCalled();
   expect(t.deps.showAvatar).not.toHaveBeenCalled();
+  expect(t.gateway.addNotification).not.toHaveBeenCalled();
+  present(t);
   expect(t.gateway.addNotification).toHaveBeenCalledTimes(1);
   t.controller.dispose();
 });
@@ -314,6 +323,8 @@ it('records a shown suggestion bubble with the same fields as the pop-up', async
     rawObservation: advice.rawObservation,
     scenario: advice.scenario,
   });
+  expect(t.gateway.addNotification).not.toHaveBeenCalled();
+  present(t);
   t.controller.dismissNotification();
   t.state.hidden = false;
   t.controller.recordAvatarSuggestion(advice);
@@ -379,5 +390,38 @@ it('resolves a suggestion bubble as ignored when unanswered, replaced, or cleare
   expect(t.gateway.resolveNotification.mock.calls).toEqual(
     ids.map((id) => [id, 'ignored']),
   );
+  t.controller.dispose();
+});
+
+it.each(['active', 'assessment', 'sleeping', 'suspended'] as const)(
+  'cancels a queued notification when %s changes before paint', key => {
+    const t = setup();
+    const settled = jest.fn();
+    t.controller.showNotification({ ...payload, notifType: 'proactive-suggestion' }, {
+      relevant: () => true, settled,
+    });
+    const window = t.controller.window as any;
+    window.emit('ready-to-show');
+    const id = window.webContents.send.mock.calls[0][1].notificationId;
+    t.handlers['notification-presented']({ sender: {} }, id);
+    expect(settled).not.toHaveBeenCalled();
+    t.state[key] = true;
+    t.handlers['notification-presented']({ sender: window.webContents }, id);
+    expect(settled).toHaveBeenCalledWith(false);
+    expect(window.showInactive).not.toHaveBeenCalled();
+    expect(t.gateway.addNotification).not.toHaveBeenCalled();
+    t.controller.dispose();
+  },
+);
+
+it('expires an unpainted card without reporting a display', () => {
+  const t = setup();
+  const settled = jest.fn();
+  t.controller.showNotification({ ...payload, notifType: 'proactive-suggestion' }, {
+    relevant: () => true, settled,
+  });
+  jest.advanceTimersByTime(10001);
+  expect(settled).toHaveBeenCalledWith(false);
+  expect(t.gateway.addNotification).not.toHaveBeenCalled();
   t.controller.dispose();
 });

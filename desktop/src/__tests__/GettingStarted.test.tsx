@@ -54,37 +54,16 @@ it('previews any complete HTML page and removes executable content', () => {
   );
 });
 
-it('marks a completed task and keeps it completed on remount', async () => {
-  const invoke = jest.fn(async () => ({complete:true}));
-  (window as any).electron = {ipcRenderer:{invoke,on:()=>()=>{}}};
-  const first = render(<GettingStarted />);
-  await waitFor(() => expect(screen.queryByText('Completed')).toBeNull());
-  expect(screen.queryByRole('heading')).toBeNull();
-  expect(screen.queryByRole('button', {name:'Play again'})).toBeNull();
-  expect(invoke).not.toHaveBeenCalledWith('runner-start');
-  first.unmount();
-  render(<GettingStarted />);
-  await waitFor(() => expect(screen.queryByText('Completed')).toBeNull());
-});
-it('updates the task checkmark when the game completion event arrives', async () => {
-  let complete = false;
-  let changed: () => void = () => {};
-  (window as any).electron = {ipcRenderer:{
-    invoke:jest.fn(async () => ({complete})),
-    on:(_channel:string, listener:()=>void)=>{changed=listener;return ()=>{}},
-  }};
-  render(<GettingStarted />);
-  expect(screen.queryByText('Completed')).toBeNull();
-  complete=true;
-  changed();
-  await waitFor(() => expect(screen.queryByText('Completed')).toBeNull());
-});
-
-it('does not show a Start Task button or automatically launch from the training list', async () => {
-  const invoke = jest.fn(async () => ({ complete: false }));
-  (window as any).electron = { ipcRenderer: { invoke, on: () => () => {} } };
-  render(<GettingStarted />);
-  await waitFor(() => expect(invoke).toHaveBeenCalledWith('getting-started-status'));
-  expect(invoke).not.toHaveBeenCalledWith('runner-start');
-  expect(screen.queryByRole('button', { name: 'Start Task' })).toBeNull();
-});
+it.each([false, true])(
+  'keeps the game hidden in Training without launching it (complete=%s)',
+  async (complete) => {
+    const invoke = jest.fn(async () => ({ complete }));
+    (window as any).electron = { ipcRenderer: { invoke, on: () => () => {} } };
+    const { container } = render(<GettingStarted />);
+    await waitFor(() =>
+      expect(invoke).toHaveBeenCalledWith('getting-started-status'),
+    );
+    expect(invoke).not.toHaveBeenCalledWith('runner-start');
+    expect(container.childElementCount).toBe(0);
+  },
+);

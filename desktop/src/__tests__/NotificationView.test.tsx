@@ -15,7 +15,7 @@
  */
 
 import '@testing-library/jest-dom';
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import NotificationView, {
   fittedCardHeight,
   NotificationBubble,
@@ -668,7 +668,7 @@ describe('window controls', () => {
 });
 
 describe('interactive notification locking', () => {
-  it('locks replacements while the first framework page is displayed', () => {
+  it('locks replacements and acknowledges a painted framework page', async () => {
     const listeners = new Map<string, (...args: any[]) => void>();
     const sendMessage = jest.fn();
     Object.defineProperty(window, 'electron', {
@@ -689,6 +689,7 @@ describe('interactive notification locking', () => {
     act(() => {
       listeners.get('notification')?.({
         message: 'This task could use AI support.',
+        notificationId: 'adv-1',
         actionLabel: 'Reveal full suggestion',
         notifType: 'proactive-suggestion',
         observationId: 'obs-1',
@@ -703,6 +704,7 @@ describe('interactive notification locking', () => {
       });
     });
 
+    await waitFor(() => expect(sendMessage).toHaveBeenCalledWith('notification-presented', 'adv-1'));
     expect(sendMessage).toHaveBeenCalledWith(
       'proactive-suggestion-open-state',
       { open: true },

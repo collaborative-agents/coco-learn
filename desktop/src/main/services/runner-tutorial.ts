@@ -29,6 +29,8 @@ import type {
 } from '../../shared/runner-tutorial';
 
 interface RecordState {
+  firstSessionStartedAt?: string;
+  firstSessionEndedAt?: string;
   fourDStarted?: boolean;
   fourDCompleted?: boolean;
   playInvitationShown?: boolean;
@@ -128,8 +130,9 @@ export default class RunnerTutorial {
               ? { kind: 'tool', call: { ...item.call, status: 'error', result: { output: 'Interrupted when Coco closed.' } } } : item);
           }
           this.records.set(user, saved);
-          // Earlier versions offered another tour after a successful modification.
-          if (saved.tour === 'done' || (saved.tour === 'active' && saved.collaborationCelebrated)) {
+          // Older versions kept the tour active until the first customization.
+          if ((saved.starterBuild === 'ready' && saved.tour !== 'finished') ||
+              saved.tour === 'done' || (saved.tour === 'active' && saved.collaborationCelebrated)) {
             saved.tour = 'finished';
             this.save(saved, false);
           }
@@ -173,6 +176,7 @@ export default class RunnerTutorial {
           selectedStarterDirectory: r.selectedStarterDirectory,
           workspaceDirectory: r.workspaceDirectory,
           starterBuild: r.starterBuild,
+          firstSessionEnded: Boolean(r.firstSessionEndedAt),
           buildActivity: r.buildActivity,
           version: r.history[r.cursor],
           phase: r.phase,
@@ -349,11 +353,9 @@ export default class RunnerTutorial {
       });
       this.restoreWork(r);
       r.starterBuild = 'ready';
-      r.tour = 'active';
+      r.tour = 'finished';
       r.introAcknowledged = true;
       this.save(r);
-      this.playing(user);
-      this.inviteStarterPlay(user);
       return this.state(user)!;
     } catch (error) {
       r.starterBuild = 'error';
@@ -376,12 +378,33 @@ export default class RunnerTutorial {
   private publishPlayableFile(r: RecordState) {
     if (r.workspaceDirectory) this.writeWorkspaceFile(r, 'coco-game.html', this.html(this.snapshot(r), 0, r.history[r.cursor]));
   }
+  /** Persist the session boundary beside the game so retries reuse the same ID. */
+  beginFirstSession(user: string) {
+    const r = this.record(user);
+    if (!r || r.tour !== 'meet' || r.firstSessionEndedAt) return null;
+    const resumed = Boolean(r.firstSessionStartedAt);
+    r.firstSessionStartedAt ??= new Date().toISOString();
+    if (!resumed) this.save(r, false);
+    return { sessionId: r.sessionId, startedAt: new Date(r.firstSessionStartedAt), resumed };
+  }
+
+  finishFirstSession(user: string) {
+    const r = this.record(user);
+    if (!r?.firstSessionStartedAt || r.firstSessionEndedAt ||
+        r.starterBuild !== 'ready' || r.tour !== 'finished') return null;
+    const endedAt = new Date();
+    r.firstSessionEndedAt = endedAt.toISOString();
+    this.save(r, false);
+    return { sessionId: r.sessionId, endedAt };
+  }
+
   startTour(user: string) {
     const existing = this.record(user);
+    if (existing?.starterBuild === 'ready') return this.state(user)!;
     if (existing?.tour === 'finished' && existing.phase === 'complete') this.start(user);
     if (!this.record(user)) this.start(user);
     const r = this.record(user)!;
-    if (!r.tour || r.tour === 'skipped' || r.tour === 'finished') {
+    if (!r.tour || r.tour === 'skipped' || r.tour === 'finished' || (r.tour === 'active' && !r.starterBuild)) {
       r.tour = 'meet';
       // An existing account keeps its game and every saved version.
       if (r.phase === 'complete') r.phase = r.cursor ? 'review' : 'play';
@@ -392,6 +415,8 @@ export default class RunnerTutorial {
   tourAction(user: string, action: 'tour-play' | 'why-tips' | 'explain-buttons' | 'skip-tour' | 'finish-setup') {
     const r = this.record(user);
     if (!r) throw Error('Open your Coco tour first.');
+    if (r.firstSessionStartedAt && !r.firstSessionEndedAt)
+      throw Error('Finish building your first game before leaving the tutorial.');
     if (action === 'why-tips') {
       this.guide(r, 'With your permission, I suggest ideas as you work. Workspace chooses a folder; Access manages permissions. Dismiss tips with ✕ or pause observation in Settings.', 'WHY TIPS?', undefined, undefined, 'observing', 'workspace');
     } else if (action === 'explain-buttons') {
@@ -441,7 +466,7 @@ export default class RunnerTutorial {
   }
   completeFourD(user: string) {
     const r = this.record(user);
-    if (!r?.fourDStarted || r.fourDCompleted) return;
+    if (!r?.fourDStarted || r.fourDCompleted || r.tour === 'finished') return;
     r.fourDCompleted = true;
     this.save(r);
     if (r.starterBuild === 'building') this.deps.guide(user, {

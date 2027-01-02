@@ -36,7 +36,7 @@ const PAGES = {
   },
   avatar: {
     title: 'Ready to go',
-    description: '',
+    description: 'Choose where to see suggestions. Your first chat is a guided build that ends when your game is ready.',
   },
 } as const;
 type StepKey = keyof typeof PAGES;

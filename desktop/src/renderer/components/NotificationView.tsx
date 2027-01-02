@@ -574,6 +574,16 @@ export default function NotificationView() {
     };
   }, []);
 
+  useEffect(() => {
+    if (!visible || !payload?.notificationId) return undefined;
+    let second = 0;
+    const first = requestAnimationFrame(() => {
+      second = requestAnimationFrame(() =>
+        window.electron?.ipcRenderer.sendMessage('notification-presented', payload.notificationId));
+    });
+    return () => { cancelAnimationFrame(first); cancelAnimationFrame(second); };
+  }, [visible, payload?.notificationId]);
+
   // AI-upskilling suggestion pages vary in length. Fit the window to the card
   // rather than leaving empty space, which would also block clicks below it.
   const fitsToContent =

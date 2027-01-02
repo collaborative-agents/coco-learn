@@ -7,6 +7,7 @@ import type {
 } from './types';
 
 interface Props {
+  supportPause?: string;
   cocoSleeping: boolean;
   systemPermissionHealth: SystemPermissionHealth;
   permissionOpening: SystemPermissionTarget | null;
@@ -19,6 +20,7 @@ interface Props {
 }
 
 export default function HealthSettings({
+  supportPause = '',
   cocoSleeping,
   systemPermissionHealth,
   permissionOpening,
@@ -45,6 +47,11 @@ export default function HealthSettings({
           ? 'Coco is asleep. Service health checks are paused until Coco wakes.'
           : 'Checks services and models with short test requests, including a test image.'}
       </div>
+      {!cocoSleeping && supportPause && <p role="status" style={S.healthDetail}>{supportPause}</p>}
+      {!cocoSleeping && !supportPause && serviceHealth?.sensing?.connected &&
+        serviceHealth.tutor?.connected && serviceHealth.sensing.modelAssessment?.status === 'verified' &&
+        serviceHealth.tutor.modelAssessment?.status === 'verified' &&
+        <p role="status" style={S.healthDetail}>Proactive support is enabled.</p>}
       {systemPermissionHealth.missing.length > 0 && (
         <div role="alert" style={S.healthList}>
           {systemPermissionHealth.missing.map((permission) => (
@@ -92,7 +99,7 @@ export default function HealthSettings({
           tasks remain available.
         </div>
       )}
-      {!cocoSleeping && (
+      {!cocoSleeping && !supportPause && (
         <div style={S.healthList}>
           {(
             [

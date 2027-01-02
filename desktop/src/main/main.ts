@@ -1,6 +1,8 @@
 import { resetAdmin } from './admin-reset';
-import { learningIntroduction, nextLearningStep, type LearningEvent } from '../shared/learning-introduction';
-import { readLearningProgress, saveLearningProgress } from './learning-introduction-progress';
+import { onboardingReminder } from '../shared/learning-introduction';
+import {
+  gettingStartedStatusPath, hasCompletedGame, readLearningProgress, saveLearningProgress, productTourProgress,
+} from './learning-introduction-progress';
 import { designCharacter } from './game/character-artist';
 import { captureCharacterArt } from './game/art-evidence';
 import { reviewCharacterArt } from './game/art-review';
@@ -149,6 +151,7 @@ import {
 import type { StoredConversation } from './conversation-store';
 import {
   recordSessionEnded,
+  recordSuggestionEvent,
   recordSessionStarted,
   recordUnderstandingChecked,
 } from './session-event-store';
@@ -348,8 +351,10 @@ let latestSuggestionObservationId: string | undefined;
 let adviceAvatarActive = false;
 let pendingAutomaticSuggestion: {
   advice: import('../shared/automatic-suggestion').AutomaticSuggestion;
-  receivedAt: number;
-  sessionActive: boolean;
+  valid: () => boolean;
+  settle: (outcome: 'shown' | 'display_failed' | 'superseded' | 'busy') => void;
+  timeout: ReturnType<typeof setTimeout>;
+  retry: () => void;
 } | null = null;
 let authWindow: BrowserWindow | null = null;
 let permissionGuide: BrowserWindow | null = null;
@@ -415,7 +420,19 @@ let pendingWakeWordDetection: {
 const WAKE_WORDS = ['COCO', 'HI COCO', 'HEY COCO'] as const;
 const WAKE_WORD_MODEL = 'sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01';
 
-const isObservationPaused = () => cocoSleeping || !tutoringAllowed || !proactiveAllowed;
+let assessmentActive = false;
+function observationPauseReason(): string | null {
+  if (!isAuthenticated || !isOnboardingComplete()) return 'Finish setup to enable proactive support.';
+  if (cocoSleeping) return 'Coco is asleep.';
+  if (!tutoringAllowed || !proactiveAllowed) return 'Your account policy has disabled proactive support.';
+  if (assessmentActive) return 'Proactive support is paused during assessment execution.';
+  if (readSystemPermissionWarning()) return 'Grant the missing permissions to enable proactive support.';
+  return null;
+}
+const isObservationPaused = () => observationPauseReason() !== null;
+function canOfferAdvice() {
+  return !isObservationPaused() && !systemSuspended && !onboardingWindow?.isVisible();
+}
 let proactiveAllowed = false;
 let tutoringAllowed = false;
 let currentStudyRole: StudyState['role'] | null = null;
@@ -594,10 +611,10 @@ const proactive = createProactiveNotifications({
     Boolean(sessionRecapWindow && !sessionRecapWindow.isDestroyed()),
   allowed: () => tutoringAllowed,
   sleeping: () => cocoSleeping || !proactiveAllowed,
-  assessmentActive: () => false,
+  assessmentActive: () => assessmentActive,
   suspended: () => systemSuspended,
   avatarHidden: () => hideAvatarMode,
-  adviceBlocked: () => Boolean(activeRunnerGuide),
+  adviceBlocked: () => !canOfferAdvice(),
   sessionActive: () => isSessionActive,
   sessionId: () => currentSessionId,
   taskLabel: () => pendingTaskLabel,
@@ -622,7 +639,12 @@ registerSocialIpcHandlers(ipcMain, new SocialService(() => gatewayClient));
 const canSkipPrerequisites = () =>
   !adminStudentMode &&
   (currentStudyRole === 'admin' || currentStudyRole === 'super_admin');
-const { openTraining } = registerTrainingPanel({
+const { openTraining, assessments } = registerTrainingPanel({
+  onAssessmentChange: active => {
+    if (active === assessmentActive) return;
+    assessmentActive = active;
+    if (observerStarted) void syncObservationPolicy().catch(error => log.warn('[Study] Observation update failed:', error));
+  },
   canSkipPrerequisites,
   ipc: ipcMain,
   root: () => app.getPath('userData'),
@@ -762,28 +784,25 @@ ipcMain.on('getting-started-guide-dismiss', (event) => {
   if (event.sender === avatarWindow?.webContents && readHideAvatarSetting()) avatarWindow?.hide();
 });
 
-const gettingStartedStatusPath = () => path.join(
-  app.getPath('userData'),
-  `getting-started-${encodeURIComponent(currentUserId ?? '')}.json`,
-);
 function markGettingStartedComplete(user: string) {
-  saveLearningProgress(app.getPath('userData'), user, 'complete');
+  const root = app.getPath('userData');
+  if (hasCompletedGame(root, user)) return;
   try {
-    const saved = JSON.parse(fs.readFileSync(gettingStartedStatusPath(), 'utf8'));
-    if (saved.participantId === user && saved.activity === 'agent-game' && saved.completedAt) return;
-  } catch { /* First completion for this account. */ }
-  fs.writeFileSync(gettingStartedStatusPath(), JSON.stringify({
-    participantId: user, completedAt: new Date().toISOString(), activity: 'agent-game',
-  }), 'utf8');
+    saveLearningProgress(root, user, 'complete');
+    fs.writeFileSync(gettingStartedStatusPath(root, user), JSON.stringify({
+      participantId: user, completedAt: new Date().toISOString(), activity: 'agent-game',
+    }), 'utf8');
+  } catch (error) {
+    // The validated game is already saved. A status write must not invalidate it.
+    log.warn('[Getting Started] Could not save completion:', String(error));
+  }
   sendToChat('getting-started-complete', { activity: 'agent-game' });
 }
 ipcMain.handle('getting-started-status', () => {
   if (!hasInterfaceSession() || !currentUserId) return { complete: false };
-  if (runnerTutorial.state(currentUserId)?.tour === 'finished') return { complete: true };
-  try {
-    const saved = JSON.parse(fs.readFileSync(gettingStartedStatusPath(), 'utf-8'));
-    return { complete: saved?.participantId === currentUserId && saved?.activity === 'agent-game' && Boolean(saved?.completedAt) };
-  } catch { return { complete: false }; }
+  const complete = runnerTutorial.state(currentUserId)?.tour === 'finished' ||
+    readLearningProgress(app.getPath('userData'), currentUserId) === 'complete';
+  return { complete };
 });
 
 ipcMain.handle('get-coco-mascot-data-url', (event) => {
@@ -816,7 +835,7 @@ ipcMain.handle('save-html-preview', async (event, payload: { html?: unknown } = 
     fs.writeFileSync(result.filePath, payload.html, 'utf-8');
     if (currentUserId && gettingStartedAwaitingHtml?.participantId === currentUserId) {
       try {
-        fs.writeFileSync(gettingStartedStatusPath(), JSON.stringify({
+        fs.writeFileSync(gettingStartedStatusPath(app.getPath('userData'), currentUserId), JSON.stringify({
           participantId: currentUserId,
           articleId: gettingStartedAwaitingHtml.articleId,
           completedAt: new Date().toISOString(),
@@ -881,17 +900,15 @@ function publishRunnerGuide(force = false) {
   });
   // Highlighted learning tips are anchored beside the real control in the app.
   const anchored = isAnchoredLearningGuide(guide) && chatWindow?.isVisible() && !chatWindow.isMinimized();
-  const inPage = anchored || guide.learningStep === 'tool-reading';
-  const presentation = JSON.stringify(inPage ? null : guide);
+  const presentation = JSON.stringify(anchored ? null : guide);
   if (!force && presentation === lastRunnerGuidePresentation) return;
   lastRunnerGuidePresentation = presentation;
-  avatarWindow.webContents.send('runner-guide', inPage ? null : guide);
+  avatarWindow.webContents.send('runner-guide', anchored ? null : guide);
 }
 
 /** Prepare B only while the user has chosen to show Coco. */
 async function prepareAdviceAvatar(): Promise<BrowserWindow | null> {
-  if (hideAvatarMode || isObservationPaused() || activeRunnerGuide ||
-      onboardingWindow?.isVisible() || !hasInterfaceSession()) return null;
+  if (hideAvatarMode || !canOfferAdvice()) return null;
   createAvatarWindow();
   const target = avatarWindow!;
   if (!runnerGuideRendererReady) await new Promise<void>(resolve => {
@@ -918,26 +935,36 @@ function showAdviceAvatar() {
 ipcMain.on('automatic-suggestion-response', (event, response: {observationId?: string; shown?: boolean}) => {
   if (event.sender !== avatarWindow?.webContents || !pendingAutomaticSuggestion ||
       response?.observationId !== pendingAutomaticSuggestion.advice.observationId) return;
-  const { advice, receivedAt, sessionActive } = pendingAutomaticSuggestion;
-  pendingAutomaticSuggestion = null;
-  if (!response.shown) return;
-  if (hideAvatarMode || isObservationPaused() || activeRunnerGuide ||
-      currentSessionId !== advice.sessionId || isSessionActive !== sessionActive || systemSuspended ||
-      latestSuggestionObservationId !== advice.observationId ||
-      interactions.movedOnSince(receivedAt)) {
-    avatarWindow?.webContents.send('automatic-suggestion-clear', { observationId: advice.observationId });
+  const pending = pendingAutomaticSuggestion;
+  if (!pending.valid()) {
+    pending.settle('superseded');
     return;
   }
+  if (!response.shown) {
+    pending.retry();
+    return;
+  }
+  // Renderer accepted the advice. Wait for the separate bubble window to paint.
   showAdviceAvatar();
-  recordAutomaticSuggestion(advice, 'bubble');
-  proactive.recordAvatarSuggestion(advice);
 });
+
+function clearPendingAdvice() {
+  latestSuggestionObservationId = undefined;
+  pendingAutomaticSuggestion?.settle('superseded');
+  proactive.clearAvatarSuggestion();
+  proactive.invalidateInvite();
+  clearAvatarInvite('ignored');
+  proactive.dismissAdviceNotification();
+  avatarWindow?.webContents.send('automatic-suggestion-clear', {});
+}
 
 function recordAutomaticSuggestion(advice: import('../shared/automatic-suggestion').AutomaticSuggestion, surface: 'bubble' | 'notification') {
   const suggestion = toChatSuggestion(advice.suggestion, advice.observationId);
   // Chat keeps a folded record of the one selected advice surface.
-  deliverSuggestionToChat(suggestion, true);
-  recordSuggestionWithTutor(suggestion, advice.suggestion.triggerType);
+  if (isSessionActive && currentSessionId === advice.sessionId) {
+    deliverSuggestionToChat(suggestion, true);
+    recordSuggestionWithTutor(suggestion, advice.suggestion.triggerType);
+  }
   interactions.note('suggestion_shown');
   const sensingPort = process.env.SENSING_PORT || '8080';
   void axios.post(`http://127.0.0.1:${sensingPort}/feedback`, {
@@ -949,7 +976,6 @@ ipcMain.on('runner-chat-view', (event, value: unknown) => {
   const view = value as { sessionId?: unknown; inChat?: unknown };
   if ((view.sessionId !== null && typeof view.sessionId !== 'string') || typeof view.inChat !== 'boolean') return;
   runnerChatView = { sessionId: view.sessionId, inChat: view.inChat };
-  showTrainingWelcome();
   publishRunnerGuide();
 });
 ipcMain.on('runner-guide-ready', event => {
@@ -968,20 +994,21 @@ const runnerTutorial = new RunnerTutorial({
   captureArt: captureCharacterArt,
   designArt: (sessionId, request, theme, evidence) => designCharacter(`http://127.0.0.1:${process.env.TUTOR_PORT || '8081'}`, piBridgeToken, sessionId, request, theme, evidence),
   reviewArt: (sessionId, request, evidence) => reviewCharacterArt(`http://127.0.0.1:${process.env.TUTOR_PORT || '8081'}`, piBridgeToken, sessionId, request, evidence),
-  guide: showRunnerGuide,
+  // The build transcript owns these tips and errors. Keep the avatar free for advice.
+  guide: (user, guide) => {
+    if (guide.milestone !== 'four-d-intro' && guide.milestone !== 'starter-error')
+      showRunnerGuide(user, guide);
+  },
   changed: (user, state) => {
     if (user !== currentUserId || !hasInterfaceSession()) return;
     if (state.tour === 'finished') {
+      finishFirstGameSession(user);
       markGettingStartedComplete(user);
-      if (activeRunnerGuide?.sessionId === state.sessionId) {
-        activeRunnerGuide = null;
-        lastRunnerGuidePresentation = null;
-        avatarWindow?.webContents.send('runner-guide', null);
-        publishGuideHighlight();
-      }
+      if (activeRunnerGuide?.sessionId === state.sessionId ||
+          activeRunnerGuide?.sessionId === setupGuideSession) clearRunnerGuide();
     }
     if (!interfacePreview) void axios.post(`http://127.0.0.1:${process.env.TUTOR_PORT || '8081'}/agent/tutorial-status`, { sessionId: state.sessionId, phase: state.phase, failure: state.failure ?? null }, { headers: { Authorization: `Bearer ${piBridgeToken}` }, timeout: 3000 }).catch(error => log.warn('[Runner] Could not update coaching context:', String(error)));
-    chatWindow?.webContents.send('runner-state-changed', state);
+    chatWindow?.webContents.send('runner-state-changed', runnerTutorial.state(user));
   },
 });
 function requireRunnerSender(
@@ -1007,7 +1034,15 @@ function focusRunnerComposer(user: string, animateGreeting = false) {
   const state = runnerTutorial.state(user);
   if (!state) return;
   const sameSession = currentSessionId === state.sessionId;
-  if (!sameSession) {
+  const first = state.tour === 'meet' && (!sameSession || !isSessionActive)
+    ? runnerTutorial.beginFirstSession(user) : null;
+  if (first && !interfacePreview) {
+    resumableSessionId = null;
+    void createProactiveTutorSession('Build your first game with Coco', 120, 'user_message', undefined, {
+      sessionId: first.sessionId, openChat: false, firstGame: first,
+    }).catch(error => log.warn('[Onboarding] Could not initialize first session:', error));
+  }
+  if (!sameSession && (!first || interfacePreview)) {
     const saved = readConversations().find(
       (item) => item.sessionId === state.sessionId,
     );
@@ -1020,7 +1055,7 @@ function focusRunnerComposer(user: string, animateGreeting = false) {
   }
   openChatForSession(
     state.sessionId,
-    'Make your own game with Coco',
+    'Build your first game with Coco',
     undefined,
     sameSession,
   );
@@ -1030,47 +1065,45 @@ function focusRunnerComposer(user: string, animateGreeting = false) {
   sendToChat('runner-state-changed', state);
   sendToChat('runner-focus-composer', { sessionId: state.sessionId, animateGreeting });
 }
-// Setup teaches Coco's desktop behavior; the game is an optional Training task.
+function firstGamePending() {
+  return Boolean(currentUserId && runnerTutorial.state(currentUserId)?.tour === 'meet');
+}
+
+function finishFirstGameSession(user: string) {
+  const completed = runnerTutorial.finishFirstSession(user);
+  if (!completed || interfacePreview) return;
+  const { sessionId, endedAt } = completed;
+  const result = { quizSkipped: true, quizAnswered: false };
+  recordSessionEnded(sessionId, user, result, endedAt, 'game_validated');
+  // Gateway completion requires a recap timestamp even when the quiz is skipped.
+  void gatewayClient?.endSession(sessionId, { endedAt, recapCompletedAt: endedAt, ...result });
+  setConversationEnded(sessionId, true);
+  if (sessionId !== currentSessionId) return;
+  pendingTaskLabel = null;
+  resumableSessionId = null;
+  // Keep the finished transcript and playable preview visible. The next chat
+  // gets a fresh ID and ambient Judge observations continue after /session/end.
+  endCurrentSession(true);
+}
+
+// The profile and the first game are separate onboarding checkpoints.
 let welcomedUser: string | null = null;
 const setupGuideSession = 'coco-setup';
-let pendingTrainingWelcome: string | null = null;
+
 function clearSetupGuide() {
-  if (activeRunnerGuide?.sessionId !== setupGuideSession) return;
+  if (activeRunnerGuide?.sessionId === setupGuideSession) clearRunnerGuide();
+}
+function clearRunnerGuide() {
   activeRunnerGuide = null;
   lastRunnerGuidePresentation = null;
   avatarWindow?.webContents.send('runner-guide', null);
   publishGuideHighlight();
   if (!isOnboardingComplete() || readHideAvatarSetting()) avatarWindow?.hide();
 }
-function showTrainingWelcome() {
-  if (!pendingTrainingWelcome || pendingTrainingWelcome !== currentUserId || !chatWindow?.isVisible() || onboardingWindow?.isVisible() || !isOnboardingComplete()) return;
-  const user = pendingTrainingWelcome;
-  pendingTrainingWelcome = null;
-  const progress = readLearningProgress(app.getPath('userData'), user);
-  const step = progress && progress !== 'game' && progress !== 'complete' ? progress : 'welcome';
-  sendToChat('open-training-panel', { resumeLearningStep: step });
-  applyAvatarVisibility(readHideAvatarSetting());
-  showRunnerGuide(user, learningIntroduction(setupGuideSession, step));
-}
-ipcMain.on('training-panel-visible', (event, visible: unknown) => {
-  if (event.sender !== chatWindow?.webContents || typeof visible !== 'boolean') return;
-  showTrainingWelcome();
-});
-function advanceLearningIntroduction(event: LearningEvent) {
-  if (!currentUserId || !hasInterfaceSession() || !activeRunnerGuide) return;
-  const step = nextLearningStep(activeRunnerGuide.learningStep, event);
-  if (!step) return;
-  const sessionId = activeRunnerGuide.sessionId;
-  if (step === 'training') openTraining();
-  if (step === 'tool') {
-    openTraining();
-    sendToChat('open-training-panel', { reveal: 'agent101' });
-  }
-  showRunnerGuide(currentUserId, learningIntroduction(sessionId, step));
-}
-ipcMain.on('learning-tour-progress', (event, progress: LearningEvent) => {
-  if (event.sender !== chatWindow?.webContents || !hasInterfaceSession()) return;
-  if (progress === 'tool-opened' || progress === 'tool-reminder-due' || progress === 'side-quest-started') advanceLearningIntroduction(progress);
+ipcMain.handle('product-tour-progress', (event, step?: unknown) => {
+  if (!hasInterfaceSession() || !currentUserId || event.sender !== chatWindow?.webContents)
+    throw Error('Open the tour from Training.');
+  return productTourProgress(app.getPath('userData'), currentUserId, step);
 });
 ipcMain.on('runner-guide-control-used', (event, value: { instructionId?: string; target?: RunnerGuide['highlight'] } = {}) => {
   if (event.sender !== chatWindow?.webContents || !hasInterfaceSession() ||
@@ -1079,26 +1112,37 @@ ipcMain.on('runner-guide-control-used', (event, value: { instructionId?: string;
   activeRunnerGuide = { ...activeRunnerGuide, highlight: undefined };
   publishGuideHighlight();
 });
+function showOnboardingReminder() {
+  const user = currentUserId;
+  if (!user || !hasInterfaceSession() || isQuitting || onboardingWindow?.isVisible() ||
+      (!interfacePreview && cocoSleeping) || readHideAvatarSetting() ||
+      activeRunnerGuide?.action === 'resume-onboarding') return;
+  if (!isOnboardingComplete()) {
+    showRunnerGuide(user, onboardingReminder(setupGuideSession, 'profile'));
+    return;
+  }
+}
+function resumeIntroduction(user: string) {
+  const tutorial = runnerTutorial.state(user);
+  if (tutorial?.tour === 'finished' || readLearningProgress(app.getPath('userData'), user) === 'complete') {
+    finishFirstGameSession(user);
+    markGettingStartedComplete(user);
+    return;
+  }
+  openStarterGame(user);
+}
 function welcomeToCoco() {
   if (!hasInterfaceSession() || !currentUserId || !isOnboardingComplete() || welcomedUser === currentUserId) return;
+  if (!interfacePreview && !tutoringAllowed) {
+    openTraining();
+    return;
+  }
   welcomedUser = currentUserId;
-  const progress = readLearningProgress(app.getPath('userData'), currentUserId);
-  const tutorial = runnerTutorial.state(currentUserId);
-  if (progress === 'complete' || tutorial?.tour === 'finished') {
-    markGettingStartedComplete(currentUserId);
-    return;
-  }
-  if (tutorial?.tour && tutorial.tour !== 'skipped') {
-    saveLearningProgress(app.getPath('userData'), currentUserId, 'game');
-    focusRunnerComposer(currentUserId);
-    return;
-  }
-  pendingTrainingWelcome = currentUserId;
-  openTraining();
-  showTrainingWelcome();
+  resumeIntroduction(currentUserId);
 }
 function openAfterSetup() {
   clearSetupGuide();
+  applyAvatarVisibility(readHideAvatarSetting());
   welcomeToCoco();
 }
 ipcMain.on('onboarding-step', (event, step: unknown) => {
@@ -1113,14 +1157,16 @@ ipcMain.on('onboarding-step', (event, step: unknown) => {
   clearSetupGuide();
   avatarWindow?.hide();
 });
-ipcMain.handle('runner-start', (event) => {
-  const user = requireRunnerSender(event);
+function openStarterGame(user: string) {
   const state = runnerTutorial.startTour(user);
+  if (state.tour !== 'finished') saveLearningProgress(app.getPath('userData'), user, 'game');
+  clearSetupGuide();
   if (state.tour !== 'meet' || state.workspaceDirectory)
     saveConversationDirectory(state.sessionId, runnerTutorial.workspace(user, state.sessionId)!);
   focusRunnerComposer(user, state.tour === 'meet');
-  return { state };
-});
+  return state;
+}
+ipcMain.handle('runner-start', (event) => ({ state: openStarterGame(requireRunnerSender(event)) }));
 ipcMain.handle('runner-state', (event) => {
   if (![chatWindow?.webContents, avatarWindow?.webContents].includes(event.sender))
     throw new Error('Runner state is only available in Coco windows.');
@@ -1166,8 +1212,13 @@ ipcMain.handle(
       if (!hasInterfaceSession() || !currentUserId || (event.sender !== avatarWindow?.webContents && event.sender !== chatWindow?.webContents))
         return { error: 'Open Coco and sign in first.' };
       if (activeRunnerGuide?.sessionId !== setupGuideSession) return {};
-      if (payload.action === 'show-around') advanceLearningIntroduction('training-understood');
-      else if (payload.action === 'dismiss') clearSetupGuide();
+      if (payload.action === 'resume-onboarding' && activeRunnerGuide.action === 'resume-onboarding') {
+        clearSetupGuide();
+        if (!isOnboardingComplete()) openPrimaryTrayAction();
+        else resumeIntroduction(currentUserId);
+      } else if (payload.action === 'start-game' && activeRunnerGuide.learningStep === 'new') {
+        return { state: openStarterGame(requireRunnerSender(event)) };
+      } else if (payload.action === 'dismiss') clearSetupGuide();
       return {};
     }
     const user = requireRunnerSender(event),
@@ -1228,6 +1279,7 @@ ipcMain.handle(
       }
       return { state: next };
     }
+    if (payload.action === 'new-game' && firstGamePending()) return { error: 'Finish building your first game first.' };
     if (payload.action === 'new-game') { if(agentRuns.busy)return {error:'Wait for Coco to finish.'};return {state:runnerTutorial.newGame(user)}; }
     if (payload.action === 'game-over') {
       if (typeof payload.version === 'string')
@@ -1515,7 +1567,7 @@ const agent101 = createAgent101Controller({
   root: () => app.getPath('userData'),
   currentUser: () => currentUserId,
   authenticated: () => isAuthenticated,
-  allowed: () => tutoringAllowed,
+  allowed: () => tutoringAllowed && !firstGamePending(),
   isChatSender: (event) => event.sender === chatWindow?.webContents,
   canSkipPrerequisites,
   gateway: () => gatewayClient,
@@ -1797,7 +1849,9 @@ const createOnboardingWindow = () => {
     onboardingWindow?.show();
   });
 
-  onboardingWindow.on('hide', clearSetupGuide);
+  onboardingWindow.on('hide', () => {
+    if (!isOnboardingComplete()) showOnboardingReminder();
+  });
 
   onboardingWindow.on('closed', () => {
     practiceCapture = null;
@@ -2115,11 +2169,22 @@ ipcMain.on(
 
 // The bubble renderer has painted a new bubble at its final size: reveal it.
 ipcMain.removeAllListeners('avatar-bubble-painted');
-ipcMain.on('avatar-bubble-painted', (event) => {
+ipcMain.on('avatar-bubble-painted', (event, observationId?: string) => {
   if (event.sender !== avatarBubbleWindow?.webContents) return;
+  if ((avatarBubbleState as { observationId?: string } | null)?.observationId !== observationId) return;
+  const pending = pendingAutomaticSuggestion;
+  if (pending && pending.advice.observationId === observationId && !pending.valid()) {
+    pending.settle('superseded');
+    return;
+  }
   if (!placeAvatarBubbleWindow()) return;
   avatarBubbleWindow.showInactive();
   avatarBubbleWindow.setOpacity(1);
+  if (pending && pending.advice.observationId === observationId) {
+    pending.settle('shown');
+    recordAutomaticSuggestion(pending.advice, 'bubble');
+    proactive.recordAvatarSuggestion(pending.advice);
+  }
 });
 
 // Only the card catches the mouse; its transparent margin lets clicks through.
@@ -2522,7 +2587,7 @@ const createChatWindow = () => {
   const refreshRunnerGuide = () => publishRunnerGuide();
   chatWindow.on('focus', refreshRunnerGuide);
   chatWindow.on('blur', refreshRunnerGuide);
-  chatWindow.on('show', () => { refreshRunnerGuide(); showTrainingWelcome(); });
+  chatWindow.on('show', refreshRunnerGuide);
   chatWindow.on('hide', refreshRunnerGuide);
   chatWindow.on('minimize', refreshRunnerGuide);
   chatWindow.on('restore', refreshRunnerGuide);
@@ -2548,7 +2613,6 @@ const createChatWindow = () => {
         sessionId: currentSessionId,
         problemStatement: pendingTaskLabel || '',
         tutorModelId: currentTutorModelId,
-        initialPage: pendingTrainingWelcome || ['welcome', 'training'].includes(activeRunnerGuide?.learningStep ?? '') ? 'tasks' : undefined,
       });
     }, CHAT_RENDERER_READY_DELAY_MS);
   });
@@ -2829,7 +2893,6 @@ const showChatPanel = (options: { expanded?: boolean } = {}) => {
       sessionId: currentSessionId,
       problemStatement: pendingTaskLabel || '',
       tutorModelId: currentTutorModelId,
-      initialPage: pendingTrainingWelcome || ['welcome', 'training'].includes(activeRunnerGuide?.learningStep ?? '') ? 'tasks' : undefined,
     });
   }
 
@@ -3465,13 +3528,7 @@ function applyAvatarVisibility(hidden: boolean): void {
   if (hideAvatarMode !== hidden) {
     // Clear the previous placement and invalidate in-flight advice before the
     // next one is routed. Never leave A on screen after showing B (or vice versa).
-    latestSuggestionObservationId = undefined;
-    pendingAutomaticSuggestion = null;
-    proactive.invalidateInvite();
-    clearAvatarInvite('ignored');
-    proactive.clearAvatarSuggestion();
-    proactive.dismissAdviceNotification();
-    avatarWindow?.webContents.send('automatic-suggestion-clear', {});
+    clearPendingAdvice();
     adviceAvatarActive = false;
   }
   hideAvatarMode = hidden;
@@ -3748,8 +3805,9 @@ ipcMain.handle(
     // Combined health checks are paused while sensing is intentionally stopped.
     // The tutor remains available for manual conversations.
     if (!tutoringAllowed) throw new Error('AI tutoring is not available for this account.');
-    if (isObservationPaused()) {
-      return { checkedAt: Date.now(), sleeping: true };
+    const pauseReason = observationPauseReason();
+    if (pauseReason) {
+      return { checkedAt: Date.now(), sleeping: cocoSleeping, pauseReason };
     }
     type ModelAssessment = {
       status: ModelHealthAssessment['status'];
@@ -4235,7 +4293,8 @@ ipcMain.on('onboarding-complete', (_event, profile: object) => {
     return;
   }
 
-  // Start the observer now that the user has completed or skipped onboarding.
+  // Saving setup enables observation independently of the first game.
+  hideAvatarMode = readHideAvatarSetting();
   startObserver();
 
   // Close setup first. The avatar joins only after Training has rendered.
@@ -4476,9 +4535,7 @@ async function setCocoSleepMode(sleeping: boolean) {
 
 async function syncObservationPolicy(): Promise<void> {
   if (isObservationPaused()) {
-    clearAvatarInvite('ignored');
-    proactive.invalidateInvite();
-    latestSuggestionObservationId = undefined;
+    clearPendingAdvice();
     suggestionCache.clear();
     proactive.setHovered(false);
     proactive.dismissNotification();
@@ -5158,12 +5215,18 @@ ipcMain.on(
     if (proactive.acceptPreview(payload.sessionInviteId)) acceptsInvite = true;
     if (!isSessionActive) {
       proactive.clearPendingObservation();
-      await createProactiveTutorSession(
+      const user = currentUserId;
+      const id = await createProactiveTutorSession(
         (acceptsInvite ? pendingTaskLabel : '') || suggestion.title,
         120,
         'proactive_suggestion',
         seed,
       );
+      if (id && user && user === currentUserId && payload.observationId)
+        recordSuggestionEvent({
+          user_id: user, observation_id: payload.observationId, session_id: id,
+          outcome: 'accepted_into_session', guide_active: Boolean(activeRunnerGuide),
+        });
       return;
     }
 
@@ -5201,6 +5264,7 @@ async function createProactiveTutorSession(
     sessionId?: string;
     openChat?: boolean;
     preserveDraft?: boolean;
+    firstGame?: { startedAt: Date; resumed: boolean };
   } = {},
 ): Promise<string | null> {
   if (!tutoringAllowed) return null;
@@ -5232,20 +5296,21 @@ async function createProactiveTutorSession(
     );
   }
   log.info(`[ProactiveSession] Local tutor session started: ${sessionId}`);
-  const startedAt = new Date();
-  recordSessionStarted(
+  const startedAt = options.firstGame?.startedAt ?? new Date();
+  if (!options.firstGame?.resumed) recordSessionStarted(
     sessionId,
     currentUserId,
-    startTrigger,
+    options.firstGame ? 'first_game' : startTrigger,
     startedAt,
     problemStatement,
   );
-  gatewayClient?.startSession(
-    sessionId,
-    startTrigger,
-    startedAt,
-    problemStatement,
-  );
+  if (options.firstGame) {
+    void gatewayClient?.ensureSessionRegistered(sessionId, {
+      sessionKind: 'first_game', startedAt, startMessage: problemStatement,
+    });
+  } else {
+    void gatewayClient?.startSession(sessionId, startTrigger, startedAt, problemStatement);
+  }
 
   const sessionStillActive = () =>
     isSessionActive &&
@@ -5369,13 +5434,9 @@ ipcMain.handle(
         error:
           'Wait for the practice suggestion before switching conversations.',
       };
-    if (activeRunnerGuide?.sessionId === setupGuideSession && activeRunnerGuide.learningStep === 'new') {
+    if (firstGamePending()) {
       try {
-        const user = requireRunnerSender(event);
-        const state = runnerTutorial.startTour(user);
-        saveLearningProgress(app.getPath('userData'), user, 'game');
-        clearSetupGuide();
-        focusRunnerComposer(user, state.tour === 'meet');
+        const state = openStarterGame(requireRunnerSender(event));
         return { success: true, sessionId: state.sessionId };
       } catch (error) {
         return { success: false, error: error instanceof Error ? error.message : String(error) };
@@ -5432,6 +5493,10 @@ ipcMain.handle('save-chat-conversation', (_event, payload) => {
     tutorModelId:
       payload?.sessionId === currentSessionId ? currentTutorModelId : undefined,
   });
+  // A fast build can finish before the renderer's first autosave.
+  const game = currentUserId ? runnerTutorial.state(currentUserId) : null;
+  if (game?.firstSessionEnded && game.sessionId === payload?.sessionId)
+    setConversationEnded(game.sessionId, true);
   return { success: true };
 });
 
@@ -5502,6 +5567,7 @@ async function resumeSavedConversation(
     isSessionActive = true;
     pendingTaskLabel = conversation.problem;
     resumableSessionId = null;
+    void restoreSensingSession();
     // Continuing an ended conversation from history makes it current again.
     setConversationEnded(conversation.sessionId, false);
     return { success: true, tutorModelId: currentTutorModelId };
@@ -5531,6 +5597,8 @@ ipcMain.removeHandler('resume-chat-conversation');
 ipcMain.handle(
   'resume-chat-conversation',
   async (_event, { sessionId }: { sessionId?: string } = {}) => {
+    if (firstGamePending() && sessionId !== currentSessionId)
+      return { success: false, error: 'Finish your first game before switching chats.' };
     if (agentRuns.legacyBusy)
       return {
         success: false,
@@ -5542,6 +5610,15 @@ ipcMain.handle(
     );
     if (!conversation) {
       return { success: false, error: 'Conversation not found.' };
+    }
+    const game = currentUserId ? runnerTutorial.state(currentUserId) : null;
+    if (game?.firstSessionEnded && game.sessionId === conversation.sessionId) {
+      // Reviewing the playable artifact cannot restart the completed tutorial.
+      if (isSessionActive) endCurrentSession(true);
+      currentSessionId = null;
+      resumableSessionId = null;
+      pendingTaskLabel = null;
+      return { success: true, conversation };
     }
     const result = await resumeSavedConversation(conversation);
     if (!result.success) return result;
@@ -5667,15 +5744,18 @@ ipcMain.on('session-recap-done', (event, payload?: unknown) => {
 
 // Ends the active session: mark inactive, close the chat panel, and tell the
 // sensing server to revert to pre-session observation mode.
-function endCurrentSession() {
-  for (const [requestId, request] of agentRuns.requests) {
-    if (request.sessionId === currentSessionId) void agentRuns.abort(requestId);
+function endCurrentSession(keepWindow = false) {
+  if (!keepWindow) {
+    for (const [requestId, request] of agentRuns.requests) {
+      if (request.sessionId === currentSessionId) void agentRuns.abort(requestId);
+    }
   }
+  clearPendingAdvice();
   isSessionActive = false;
   currentSessionId = null;
-  if (chatWindow && !chatWindow.isDestroyed()) {
+  if (!keepWindow && chatWindow && !chatWindow.isDestroyed()) {
     chatWindow.hide();
-    avatarWindow?.show();
+    if (!hideAvatarMode) avatarWindow?.show();
   }
   const sensingPort = process.env.SENSING_PORT || '8080';
   axios
@@ -5690,6 +5770,12 @@ function endCurrentSession() {
 // the previous account is shown, resumed, or saved under the next one.
 function leavePreviousAccountChat(previousUserId: string | null): void {
   if (previousUserId === currentUserId) return;
+  welcomedUser = null;
+  assessments.reset();
+  clearRunnerGuide();
+  clearPendingAdvice();
+  suggestionCache.clear();
+  chatSuggestions.clear();
   log.info("[Chat] Account changed; closing the previous account's chat.");
   if (isSessionActive) endCurrentSession();
   void agentRuns.abort();
@@ -6292,6 +6378,7 @@ const configureParticipantRouterCredential = async (
     '/api/study/me',
     'GET',
   )) as unknown as StudyState);
+  if (policy.tutoring_allowed) await assessments.restore(policy);
   await applyStudyPolicy(policy);
   if (!tutoringAllowed) {
     delete process.env.LLM_ROUTER_API_KEY;
@@ -6316,6 +6403,7 @@ async function applyStudyPolicy(policy: StudyState): Promise<void> {
 }
 
 async function stopTutoringForAccess(): Promise<void> {
+  welcomedUser = null;
   // A failed agent cancellation must not prevent stopping the other services.
   try {
     await agentRuns.abort();
@@ -6323,6 +6411,7 @@ async function stopTutoringForAccess(): Promise<void> {
     log.warn('[Study] Could not cancel active tutoring:', error);
   }
   delete process.env.LLM_ROUTER_API_KEY;
+  clearPendingAdvice();
   proactive.dismissNotification();
   sessionRecapWindow?.destroy();
   suggestionCache.clear();
@@ -6402,7 +6491,6 @@ const authenticate = async (
         : await gatewayClient.signIn(request);
     clearSetupGuide();
     welcomedUser = null;
-    pendingTrainingWelcome = null;
     currentUserId = session.participantId;
     isAuthenticated = true;
     leavePreviousAccountChat(previousUserId);
@@ -6848,7 +6936,7 @@ const startObserver = () => {
     url: `http://127.0.0.1:${sensingPort}/observations/stream`,
     onEvent: (event) => {
       const receivedAt = Date.now();
-      if (isObservationPaused()) return;
+      if (!canOfferAdvice()) return;
       if (observationSleepGuard.shouldSuppress(event.ts)) {
         if (event.observation) {
           log.info(
@@ -6874,14 +6962,14 @@ const startObserver = () => {
           '[Interaction] Dropped proactive suggestion: a tutor reply is in progress.',
         );
       }
-      const offerSuggestion = instantSuggestionEligible && !suggestionDropped && !activeRunnerGuide;
+      const offerSuggestion = instantSuggestionEligible && !suggestionDropped;
       const surfaceObservation = shouldSurfaceObservation(event, scenario);
 
       // Tier-2 friction events from the struggle/pause path arrive without an
       // observation_id, but the precompute cache and the renderer bubble must
       // agree on a key. Since the SAME event object is forwarded to the
       // renderer below, stamp a synthetic id here so both sides line up.
-      if (status && PRECOMPUTE_STATUSES.has(status) && !event.observation_id) {
+      if ((instantSuggestionEligible || (status && PRECOMPUTE_STATUSES.has(status))) && !event.observation_id) {
         syntheticObsSeq += 1;
         event.observation_id = `synthetic-${Date.now()}-${syntheticObsSeq}`;
       }
@@ -6894,7 +6982,6 @@ const startObserver = () => {
         surfaceObservation &&
         !suggestionDropped &&
         !offerSuggestion &&
-        !activeRunnerGuide &&
         !hideAvatarMode &&
         avatarWindow &&
         !avatarWindow.isDestroyed()
@@ -6920,18 +7007,35 @@ const startObserver = () => {
 
       // A and B share the bubble design. The avatar preference selects exactly
       // one placement; chat focus does not change where the advice appears.
-      if (offerSuggestion && event.observation && event.observation_id) {
+      if (instantSuggestionEligible && currentUserId && event.observation_id &&
+          (suggestionDropped || !event.observation)) {
+        recordSuggestionEvent({
+          user_id: currentUserId, session_id: isSessionActive ? currentSessionId : null,
+          observation_id: event.observation_id, guide_active: Boolean(activeRunnerGuide),
+          outcome: suggestionDropped ? 'interacting' : 'missing_input',
+        });
+      }
+      if (offerSuggestion && currentUserId && event.observation && event.observation_id) {
+        const user = currentUserId;
+        const guideActive = Boolean(activeRunnerGuide);
         const sessionId = currentSessionId;
         const sessionActive = isSessionActive;
         const observationId = event.observation_id;
+        const note = (outcome: import('./session-event-store').SuggestionEvent['outcome'],
+          surface?: 'notification' | 'bubble') => recordSuggestionEvent({
+          session_id: sessionActive ? sessionId : null, user_id: user, observation_id: observationId,
+          guide_active: guideActive, outcome, surface,
+        });
         latestSuggestionObservationId = observationId;
+        pendingAutomaticSuggestion?.settle('superseded');
         void precomputeSuggestion(event)?.then(async (value) => {
-          const stillRelevant = () => !isObservationPaused() &&
-            !systemSuspended && !activeRunnerGuide && currentSessionId === sessionId && isSessionActive === sessionActive &&
+          const stillRelevant = () => canOfferAdvice() && currentUserId === user &&
+            currentSessionId === sessionId && isSessionActive === sessionActive &&
             latestSuggestionObservationId === observationId &&
             shouldOfferInstantSuggestion(readProfile().scenario, isSessionActive, event) &&
             !interactions.movedOnSince(receivedAt);
-          if (!value || !stillRelevant()) return;
+          if (!value) return note(abstainedSuggestionIds.has(observationId) ? 'abstained' : 'generation_failed');
+          if (!stillRelevant()) return note('superseded');
           const suggestion: InstantSuggestion = value.kind === 'delegate'
             ? {...value, availableTools: buildAvailableTools(value.targetTool)} : value;
           const advice: import('../shared/automatic-suggestion').AutomaticSuggestion = {
@@ -6943,22 +7047,54 @@ const startObserver = () => {
             const shown = showNotification({
               message: suggestion.title, notifType: 'proactive-suggestion', actionLabel: 'Show me how →',
               suggestion, observationId, status, rawObservation: advice.rawObservation, scenario: advice.scenario,
+            }, {
+              relevant: stillRelevant,
+              settled: displayed => {
+                note(displayed ? 'shown' : 'display_failed', 'notification');
+                if (displayed) recordAutomaticSuggestion(advice, 'notification');
+              },
             });
-            if (shown) recordAutomaticSuggestion(advice, 'notification');
+            if (!shown) note('busy', 'notification');
             return;
           }
           const target = await prepareAdviceAvatar();
-          if (!target || !stillRelevant()) return;
-          pendingAutomaticSuggestion = { advice, receivedAt, sessionActive };
-          target.webContents.send('automatic-suggestion', advice);
-        }).catch(error => log.warn('[Suggestion] Could not show Coco’s advice:', String(error)));
+          if (!target || !stillRelevant()) return note('unavailable', 'bubble');
+          const valid = () => !hideAvatarMode && !target.isDestroyed() && stillRelevant();
+          let retryTimer: ReturnType<typeof setTimeout> | undefined;
+          const settle = (outcome: 'shown' | 'display_failed' | 'superseded' | 'busy') => {
+            if (pendingAutomaticSuggestion?.advice !== advice) return;
+            clearTimeout(pendingAutomaticSuggestion.timeout);
+            clearTimeout(retryTimer);
+            pendingAutomaticSuggestion = null;
+            if (outcome !== 'shown' && !target.isDestroyed())
+              target.webContents.send('automatic-suggestion-clear', { observationId });
+            note(outcome, 'bubble');
+          };
+          const send = () => {
+            if (!valid()) return settle('superseded');
+            target.webContents.send('automatic-suggestion', advice);
+          };
+          let attempts = 0;
+          pendingAutomaticSuggestion = {
+            advice, valid, settle,
+            timeout: setTimeout(() => settle('display_failed'), 10000),
+            retry: () => {
+              if (++attempts > 4) settle('busy');
+              else retryTimer = setTimeout(send, 1000);
+            },
+          };
+          send();
+        }).catch(error => {
+          note('display_failed');
+          log.warn('[Suggestion] Could not show Coco’s advice:', String(error));
+        });
       }
 
       // ── Pre-session: suggest starting a tutor session ─────────────────
       // The sensing-side Judge owns the invite decision. Keep the original
       // five-minute UI cooldown so repeated Judge ticks cannot make the session
       // invitation itself feel like a stream of disconnected suggestions.
-      if (scenario !== 'ai_upskilling' && !isSessionActive && !activeRunnerGuide && status === 'task_suggested' && taskLabel) {
+      if (scenario !== 'ai_upskilling' && !isSessionActive && status === 'task_suggested' && taskLabel) {
         const now = Date.now();
         if (now - lastTaskSuggestionMs >= TASK_SUGGESTION_COOLDOWN_MS) {
           lastTaskSuggestionMs = now;
@@ -6967,7 +7103,7 @@ const startObserver = () => {
       }
 
       // ── In-session: detect task completion ───────────────────────────
-      if (isSessionActive && status === 'task_complete') {
+      if (isSessionActive && !firstGamePending() && status === 'task_complete') {
         showNotification({
           message:
             'Looks like your task is done. Want to wrap up this session?',
@@ -6996,7 +7132,7 @@ app
       systemSuspended = true;
       syncWakeWordService();
       observationSleepGuard.suspend();
-      latestSuggestionObservationId = undefined;
+      clearPendingAdvice();
       suggestionCache.clear();
       proactive.setHovered(false);
       proactive.dismissNotification();

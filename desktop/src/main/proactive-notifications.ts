@@ -182,7 +182,17 @@ export default function createProactiveNotifications(
     return record;
   };
 
-  const showNotification = (payload: NotificationPayload): boolean => {
+  let pendingPresentation: { id: string; confirm: () => void } | undefined;
+  deps.ipc.removeAllListeners('notification-presented');
+  deps.ipc.on('notification-presented', (event, id: unknown) => {
+    if (pendingPresentation && event.sender === notificationWindow?.webContents &&
+        id === pendingPresentation.id) pendingPresentation.confirm();
+  });
+
+  const showNotification = (payload: NotificationPayload, presentation?: {
+    relevant: () => boolean;
+    settled: (shown: boolean) => void;
+  }): boolean => {
     const isAdvice = payload.notifType === 'proactive-suggestion' || payload.notifType === 'instant-suggestion' || payload.sessionInvite === true;
     // Placement follows the saved avatar mode, never chat focus.
     if (isAdvice && (!deps.avatarHidden() || deps.adviceBlocked?.())) return false;
@@ -229,8 +239,14 @@ export default function createProactiveNotifications(
     resolveNotificationRecord(activeNotificationRecord, 'ignored');
     notificationWindow?.destroy();
 
-    const notificationRecord =
-      payload.notifType !== 'daily-summary'
+    const sessionId = deps.sessionId();
+    const active = deps.sessionActive();
+    const relevant = () => deps.allowed() && !deps.sleeping() && !deps.suspended() &&
+      !deps.assessmentActive() && !deps.adviceBlocked?.() && deps.avatarHidden() &&
+      active === deps.sessionActive() && sessionId === deps.sessionId() &&
+      (presentation?.relevant() ?? true);
+    let notificationRecord =
+      !isAdvice && payload.notifType !== 'daily-summary'
         ? createNotificationRecord(payload)
         : null;
     activeNotificationRecord = notificationRecord;
@@ -276,7 +292,7 @@ export default function createProactiveNotifications(
       minWidth: adjustable ? 320 : undefined,
       minHeight: adjustable ? 180 : undefined,
       skipTaskbar: process.platform !== 'darwin',
-      webPreferences: { preload: deps.preload() },
+      webPreferences: { preload: deps.preload(), backgroundThrottling: !isAdvice },
     });
     if (process.platform === 'darwin') {
       nextNotificationWindow.excludedFromShownWindowsMenu = true;
@@ -296,20 +312,47 @@ export default function createProactiveNotifications(
       proactiveSuggestionOpen = true;
     }
 
+    // A window request is not a display. Wait for the card to paint before
+    // recording either the Gateway notification or suggestion feedback.
+    const notificationId = isAdvice ? randomUUID() : notificationRecord?.id;
+    let deadline: ReturnType<typeof setTimeout> | undefined;
+    if (isAdvice && notificationId) {
+      pendingPresentation = {
+        id: notificationId,
+        confirm: () => {
+          if (!relevant()) { nextNotificationWindow.destroy(); return; }
+          pendingPresentation = undefined;
+          clearTimeout(deadline);
+          nextNotificationWindow.showInactive();
+          notificationRecord = createNotificationRecord(payload, { id: notificationId });
+          activeNotificationRecord = notificationRecord;
+          presentation?.settled(true);
+        },
+      };
+      deadline = setTimeout(() => {
+        if (!nextNotificationWindow.isDestroyed()) nextNotificationWindow.destroy();
+      }, 10000);
+    }
     const url = `${resolveHtmlPath('index.html')}?view=notification`;
     nextNotificationWindow.loadURL(url);
 
     nextNotificationWindow.on('ready-to-show', () => {
       if (notificationWindow !== nextNotificationWindow) return;
-      nextNotificationWindow.showInactive();
+      if (isAdvice && !relevant()) { nextNotificationWindow.destroy(); return; }
+      if (!isAdvice) nextNotificationWindow.showInactive();
       nextNotificationWindow.webContents.send('notification', {
         ...payload,
-        notificationId: notificationRecord?.id,
+        notificationId,
         adjustable,
       });
     });
 
     nextNotificationWindow.on('closed', () => {
+      clearTimeout(deadline);
+      if (isAdvice && !notificationRecord) {
+        if (pendingPresentation?.id === notificationId) pendingPresentation = undefined;
+        presentation?.settled(false);
+      }
       resolveNotificationRecord(notificationRecord, 'ignored');
       // An older window can finish closing after its replacement was assigned.
       // Only the window that still owns the slot may clear the active lock.
@@ -548,6 +591,11 @@ export default function createProactiveNotifications(
         avatarInvite.id !== inviteId ||
         avatarInvite.record
       ) {
+        return;
+      }
+      if (deps.sleeping() || deps.assessmentActive() || deps.suspended() ||
+          !deps.allowed() || deps.adviceBlocked?.() || deps.sessionActive() || deps.avatarHidden()) {
+        clearAvatarInvite('ignored');
         return;
       }
       const invite = avatarInvite;

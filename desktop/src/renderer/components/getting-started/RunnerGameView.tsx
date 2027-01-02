@@ -134,7 +134,7 @@ export default function RunnerGameView({
         {html ? <div className="game-artifact-frame"><iframe ref={frame} title="Your playable game" sandbox="allow-scripts" srcDoc={html} /></div> : <p role="status">Opening your game…</p>}
       </div>
       {(error || state?.error || state?.previewError || state?.phase === 'building' || state?.canUndo) && <div className="game-artifact-footer">
-        {(error || state?.error || state?.previewError) ? <div className="game-artifact-notice" role="alert"><span>The latest change didn’t finish. You can still play this version.</span><button type="button" onClick={() => state?.error ? void act('retry') : void refresh()}>Try again</button></div>
+        {(error || state?.error || state?.previewError) ? <div className="game-artifact-notice" role="alert"><span>{state?.error || error || 'The latest change didn’t finish. You can still play this version.'}</span><button type="button" onClick={() => state?.error ? void act('retry') : void refresh()}>Try again</button></div>
           : state?.phase === 'building' && <p role="status">Updating your game. Keep playing while Coco works.</p>}
         {state?.canUndo && <button type="button" disabled={state.phase === 'building'} onClick={() => void act('undo')}>Undo change</button>}
       </div>}

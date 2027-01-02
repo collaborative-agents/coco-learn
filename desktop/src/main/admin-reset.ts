@@ -45,7 +45,7 @@ function planReset(root: string, user: string, mode: ResetMode) {
   };
   const profile = local('coco-profile.json');
   if (read(profile)?.participantId === user) remove.add(profile);
-  for (const prefix of ['learning-introduction', 'getting-started']) {
+  for (const prefix of ['learning-introduction', 'getting-started', 'product-tour']) {
     const name = `${prefix}-${encoded}.json`;
     remove.add(local(name));
     remove.add(local(`${name}.tmp`));

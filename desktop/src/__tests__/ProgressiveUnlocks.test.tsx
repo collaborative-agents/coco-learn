@@ -81,7 +81,10 @@ test('reveals only the next locked feature as each chapter is completed', async 
   await screen.findByText('Test model');
   expect(screen.queryByText(/Agent 101 Chapter 4/)).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'Tutor model' }));
-  expect(screen.getByText(/Agent 101 Chapter 4/)).toBeInTheDocument();
+  expect(
+    screen.getByRole('link', { name: 'Agent 101 Chapter 4' }),
+  ).toBeInTheDocument();
+  expect(screen.queryByRole('combobox', { name: 'Tutor model' })).toBeNull();
   expect(window.electron.ipcRenderer.invoke).not.toHaveBeenCalledWith(
     'set-chat-model',
     expect.anything(),

@@ -1,4 +1,4 @@
-import { learningIntroduction } from '../shared/learning-introduction';
+import { learningIntroduction, onboardingReminder } from '../shared/learning-introduction';
 import '@testing-library/jest-dom';
 import {
   act,
@@ -693,7 +693,7 @@ it('keeps the Welcome to Coco walkthrough bubbles open until users continue', as
     sendMessage,
   } };
   await act(async () => { render(<App />); });
-  for (const step of ['welcome', 'training', 'tool', 'tool-reading', 'tool-flow', 'side-quest', 'side-quest-intro', 'new'] as const) {
+  for (const step of ['welcome', 'training', 'tool', 'new'] as const) {
     act(() => listeners.get('runner-guide')?.(learningIntroduction('setup', step)));
     const bubble = lastBubbleState(sendMessage);
     expect(bubble.guide.dismissible).toBe(false);
@@ -701,6 +701,22 @@ it('keeps the Welcome to Coco walkthrough bubbles open until users continue', as
     expect(screen.queryByRole('button', { name: 'Close tip' })).not.toBeInTheDocument();
     view.unmount();
   }
+});
+
+it('offers a dismissible desktop reminder that resumes onboarding', async () => {
+  const listeners = new Map<string, (value: unknown) => void>();
+  const sendMessage = jest.fn(), invoke = jest.fn(async () => ({}));
+  (window as any).electron = { ipcRenderer: {
+    on: (channel: string, callback: any) => { listeners.set(channel, callback); return () => listeners.delete(channel); },
+    sendMessage, invoke,
+  } };
+  render(<App />);
+  act(() => listeners.get('runner-guide')?.(onboardingReminder('coco-setup', 'game')));
+  expect(lastBubbleState(sendMessage)).toMatchObject({
+    guide: { label: 'FINISH ONBOARDING', action: 'Continue onboarding', dismissible: true },
+  });
+  await act(async () => listeners.get('avatar-bubble-event')?.('help'));
+  expect(invoke).toHaveBeenCalledWith('runner-action', { sessionId: 'coco-setup', action: 'resume-onboarding' });
 });
 
 it('uses the floating observation bubble for runner coaching and routes its real action',async()=>{
@@ -727,7 +743,7 @@ it('uses the floating observation bubble for runner coaching and routes its real
   await act(async()=>listeners.get('avatar-bubble-event')?.('help'));
   expect(invoke).toHaveBeenLastCalledWith('runner-action',{sessionId:'runner',action:'show-around'});
   act(()=>listeners.get('runner-guide')?.(learningIntroduction('runner', 'agent101')));
-  expect(lastBubbleState(sendMessage).phrase).toContain('Click Tool module');
+  expect(lastBubbleState(sendMessage).phrase).toContain('Click Tool');
   expect(lastBubbleState(sendMessage).guide.action).toBeUndefined();
   expect(lastBubbleState(sendMessage).guide.dismissible).toBe(false);
 });
@@ -757,7 +773,7 @@ it('shows generated advice directly in Coco’s bubble and preserves its chat/ru
   expect(lastBubbleState(sendMessage)).toBeNull();
 });
 
-it('keeps the onboarding bubble when automatic advice arrives', () => {
+it('lets advice replace a tutorial and ignores late guide updates or clears', () => {
   const listeners = new Map<string, (value: unknown) => void>();
   const sendMessage = jest.fn();
   (window as any).electron = {ipcRenderer:{
@@ -766,10 +782,11 @@ it('keeps the onboarding bubble when automatic advice arrives', () => {
   }};
   render(<App/>);
   act(()=>listeners.get('runner-guide')?.({sessionId:'runner',label:'THE 4Ds',text:'While I build your game…',action:'four-d-complete'}));
-  const lesson = lastBubbleState(sendMessage);
   act(()=>listeners.get('automatic-suggestion')?.({
     observationId:'competing',status:'inefficient',suggestion:{kind:'content',title:'Other advice',copyText:'Other advice'},
   }));
-  expect(lastBubbleState(sendMessage)).toEqual(lesson);
-  expect(sendMessage).toHaveBeenCalledWith('automatic-suggestion-response',{observationId:'competing',shown:false});
+  expect(sendMessage).toHaveBeenCalledWith('automatic-suggestion-response',{observationId:'competing',shown:true});
+  act(()=>listeners.get('runner-guide')?.(onboardingReminder('coco-setup', 'game')));
+  act(()=>listeners.get('runner-guide')?.(null));
+  expect(lastBubbleState(sendMessage)).toMatchObject({observationId:'competing'});
 });

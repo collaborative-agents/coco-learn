@@ -417,3 +417,24 @@ it('introduces the understanding check in a one-time Diligence bubble', () => {
  tutorial.suggestIdeaCheck('alice');
  expect(guide).toHaveBeenCalledTimes(1);
 });
+
+it('keeps one required session through restart, validation failure and retry, then ends once', async () => {
+  const state = tutorial.startTour('alice');
+  const first = tutorial.beginFirstSession('alice')!;
+  expect(first).toMatchObject({ sessionId: state.sessionId, resumed: false });
+  expect(tutorial.finishFirstSession('alice')).toBeNull();
+  expect(() => tutorial.tourAction('alice', 'skip-tour')).toThrow(/first game/);
+  tutorial.dispose();
+  tutorial = new RunnerTutorial({ starterPause: async () => {}, dataDir: root, node: process.execPath, guide, changed, validate });
+  expect(tutorial.beginFirstSession('alice')).toEqual({ ...first, resumed: true });
+  expect(tutorial.beginFirstSession('bob')).toBeNull();
+  tutorial.requestStarterBuild('alice');
+  validate.mockRejectedValueOnce(Error('Could not load game'));
+  await expect(tutorial.buildStarterInFolder('alice', root)).rejects.toThrow();
+  expect(tutorial.finishFirstSession('alice')).toBeNull();
+  await tutorial.buildStarterInFolder('alice', root);
+  expect(tutorial.finishFirstSession('alice')).toMatchObject({ sessionId: state.sessionId });
+  expect(tutorial.finishFirstSession('alice')).toBeNull();
+  expect(tutorial.state('alice')).toMatchObject({ firstSessionEnded: true, tour: 'finished' });
+  expect(tutorial.beginFirstSession('alice')).toBeNull();
+});

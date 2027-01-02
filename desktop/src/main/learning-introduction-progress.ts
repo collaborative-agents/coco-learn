@@ -48,3 +48,21 @@ export function reminderStep(
       tutorial?.starterBuild === 'ready' || tutorial?.starterBuild === 'building') return null;
   return progress === 'game' || progress === 'new' || tutorial?.tour === 'meet' ? 'game' : 'tool';
 }
+
+// Optional product tour is independent of game and Agent 101 completion.
+export function productTourProgress(root: string, user: string, update?: unknown): number {
+  const target = path.join(root, `product-tour-${encodeURIComponent(user)}.json`);
+  const valid = (step: unknown): step is number =>
+    typeof step === 'number' && Number.isInteger(step) && step >= 0 && step <= 3;
+  if (update !== undefined) {
+    if (!valid(update)) throw Error('Invalid tour step.');
+    fs.mkdirSync(root, { recursive: true });
+    fs.writeFileSync(`${target}.tmp`, JSON.stringify({ participantId: user, step: update }));
+    fs.renameSync(`${target}.tmp`, target);
+    return update;
+  }
+  try {
+    const saved = JSON.parse(fs.readFileSync(target, 'utf8'));
+    return saved.participantId === user && valid(saved.step) ? saved.step : 0;
+  } catch { return 0; }
+}

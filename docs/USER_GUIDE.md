@@ -51,41 +51,18 @@ to 180 days; an unremembered sign-in lasts for up to one day.
 There is currently no self-service password reset. Contact the study team if
 you lose your password.
 
-## 3. Complete onboarding
+## 3. Set up Coco and build your first game
 
-New accounts complete onboarding once.
+1. Enter your name, grant the requested permissions and choose whether to enable voice activation.
+2. Test your screenshot shortcut. On **Ready to go**, choose the desktop avatar or **Menu bar only** and select **Start Coco**.
+3. Your first chat is a required game tutorial. Type **Let’s build a game** and use **Workspace** to pick a folder. You can do these in either order. Coco creates a new subfolder for the game.
+4. Coco checks the game in a browser. Once it passes, the first session ends automatically. You can play the game, open `coco-game.html` in your workspace or start a new chat. If the build fails, choose a folder to retry. Reopening Coco resumes unfinished setup or the game.
 
-1. Read the introduction to proactive support.
-2. Choose **AI Fluency Upskilling (4D Framework)** when asked how Coco should
-   support you.
-3. Select the AI chatbots and agents you can access. Coco uses this list when
-   recommending where to send a task.
-4. Review the two ways to use Coco: proactive suggestions and direct chat.
-5. Finish onboarding and grant the requested macOS permissions.
+Proactive support becomes eligible after setup, including while you build the game. It depends on your permissions, account policy, Sleep setting and assessment status. Suggestions appear beside the avatar or in a desktop notification if you chose **Menu bar only**.
 
-When setup finishes, Coco opens **Training tasks**. Select **Start Task** beside
-**Play with Coco**. Press Space or Up, or tap the game, to jump. Hold Down or
-Duck to pass beneath flying obstacles. Sound is optional, and Pause stops play.
+### Optional learning
 
-The floating fox explains that the team made the game with AI. After your first
-round, select **Make it mine** in Coco’s bubble. The regular chat opens with an
-empty message box. Describe your own idea. Coco may offer a short tip while you
-type. **Check my understanding** lets Coco repeat your idea back before you send
-it; your words stay in the box.
-
-When you send, Coco works on the game’s actual files. You can keep playing while
-it works. After checking the changes, Coco opens your version. Play it and tell
-Coco what to improve through the same chat. **Open my game** returns to the game
-window. **Undo change** restores the previous working version. Select **Looks
-good**, then **Continue** in Coco’s bubble when you are finished.
-
-The **Ready to go** setup screen previews both advice locations. With the avatar
-visible, a bubble appears beside the desktop fox. With **Menu bar only**, it
-appears below the menu-bar fox. Only the selected preview loops; reduced-motion
-preferences show a still preview.
-
-The pilot uses study-managed models through the Coco Router. Participants do
-not need to enter a personal model API key during onboarding.
+Open **Training tasks** to take the product tour at your own pace or practice with Agent 101. The tour remembers its own progress. You can also expand **Working with an agent** in the build transcript. Playing, customizing, taking a quiz and completing lessons are all optional.
 
 ## 4. Grant macOS permissions
 
@@ -114,7 +91,7 @@ provider for inference.
    - **Copy prompt** copies the suggestion to your clipboard.
    - **Chat about it** opens the Coco chat with the suggestion as context.
    - **Run with Coco** asks Coco to carry out the suggestion in chat.
-   - **Open [tool]** opens one of the AI tools selected during onboarding.
+   - **Open [tool]** opens the suggested tool.
 
 Dismissing a suggestion continues your work without opening a session.
 

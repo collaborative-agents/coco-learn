@@ -773,7 +773,7 @@ it('shows generated advice directly in Coco’s bubble and preserves its chat/ru
   expect(lastBubbleState(sendMessage)).toBeNull();
 });
 
-it('keeps the onboarding bubble when automatic advice arrives', () => {
+it('lets advice replace a tutorial and ignores late guide updates or clears', () => {
   const listeners = new Map<string, (value: unknown) => void>();
   const sendMessage = jest.fn();
   (window as any).electron = {ipcRenderer:{
@@ -782,10 +782,11 @@ it('keeps the onboarding bubble when automatic advice arrives', () => {
   }};
   render(<App/>);
   act(()=>listeners.get('runner-guide')?.({sessionId:'runner',label:'THE 4Ds',text:'While I build your game…',action:'four-d-complete'}));
-  const lesson = lastBubbleState(sendMessage);
   act(()=>listeners.get('automatic-suggestion')?.({
     observationId:'competing',status:'inefficient',suggestion:{kind:'content',title:'Other advice',copyText:'Other advice'},
   }));
-  expect(lastBubbleState(sendMessage)).toEqual(lesson);
-  expect(sendMessage).toHaveBeenCalledWith('automatic-suggestion-response',{observationId:'competing',shown:false});
+  expect(sendMessage).toHaveBeenCalledWith('automatic-suggestion-response',{observationId:'competing',shown:true});
+  act(()=>listeners.get('runner-guide')?.(onboardingReminder('coco-setup', 'game')));
+  act(()=>listeners.get('runner-guide')?.(null));
+  expect(lastBubbleState(sendMessage)).toMatchObject({observationId:'competing'});
 });

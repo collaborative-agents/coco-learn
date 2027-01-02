@@ -98,7 +98,7 @@ export default function AvatarBubbleView() {
     const observer = new ResizeObserver(report);
     observer.observe(card);
     return () => observer.disconnect();
-  }, [shown]);
+  }, [shown, bubble?.observationId]);
 
   // Two animation frames: the first runs before the new layout is painted,
   // the second after it.
@@ -107,14 +107,14 @@ export default function AvatarBubbleView() {
     let second = 0;
     const first = requestAnimationFrame(() => {
       second = requestAnimationFrame(() =>
-        window.electron?.ipcRenderer.sendMessage('avatar-bubble-painted'),
+        window.electron?.ipcRenderer.sendMessage('avatar-bubble-painted', bubble?.observationId),
       );
     });
     return () => {
       cancelAnimationFrame(first);
       cancelAnimationFrame(second);
     };
-  }, [shown]);
+  }, [shown, bubble?.observationId]);
 
   return (
     <div

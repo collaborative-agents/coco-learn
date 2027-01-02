@@ -28,6 +28,7 @@ import ToolViewerAccess from './chat/ToolViewerAccess';
 import useToolChapterProgress from './training/useToolChapterProgress';
 import useStudyAccess from '../useStudyAccess';
 import 'katex/dist/katex.min.css';
+import './getting-started/FirstSession.css';
 import {
   startVoiceRecorder,
   type ActiveVoiceRecorder,
@@ -37,6 +38,7 @@ import type { LLMCallMetrics, TutorToolCall } from './observation-types';
 import { defaultMode, normalizeSupportedModes } from '../../shared/agent-modes';
 import type { AgentModeId } from '../../shared/agent-modes';
 import type { AgentActivity } from '../../shared/agent-execution';
+import { runnerFourDPages } from '../../shared/runner-tutorial';
 import type { ChatSuggestion } from '../../shared/chat-suggestion';
 import { suggestionMessage } from './chat/MessageContent';
 import { copyableMessageText, makeMessageId } from './chat/message-format';
@@ -93,7 +95,7 @@ function SessionChatContent() {
   const [problem, setProblem] = useState('');
   const [expanded, setExpanded] = useState(true);
   const [activePage, setActivePage] = useState<'chat' | 'tasks' | 'settings'>(
-    'tasks',
+    'chat',
   );
   const [chatInviteArticleId, setChatInviteArticleId] = useState<string | null>(null);
   const [trainingRefreshKey, setTrainingRefreshKey] = useState(0);
@@ -137,6 +139,7 @@ function SessionChatContent() {
     hideAvatar: false,
   });
   const [currentTutorModelId, setCurrentTutorModelId] = useState('');
+  const [supportPause, setSupportPause] = useState('');
   const [serviceHealth, setServiceHealth] = useState<ServiceHealthView | null>(
     null,
   );
@@ -369,10 +372,15 @@ function SessionChatContent() {
           { forceModelTest },
         )) as ServiceHealthView | SleepingServiceHealthView | undefined;
         if (sleepRevision !== sleepModeRevisionRef.current || requestRevision !== healthRequestRevision.current) return;
-        if (result && 'sleeping' in result && result.sleeping) {
-          applyCocoSleepMode(true);
+        if (result && 'sleeping' in result) {
+          if (result.sleeping) applyCocoSleepMode(true);
+          else {
+            setServiceHealth(null);
+            setSupportPause(result.pauseReason ?? 'Proactive support is paused.');
+          }
           return;
         }
+        setSupportPause('');
         if (
           !result ||
           !('sensing' in result) ||
@@ -837,7 +845,7 @@ function SessionChatContent() {
       const requestId = makeMessageId();
       const pendingContext = pendingContextRef.current;
       const conversationContext = onboarding.active && runnerState?.tour === 'meet'
-        ? `The user is in their first Coco conversation. Answer their question briefly and naturally. This walkthrough creates a fixed running-game starter, then the user collaborates with you to change it. Do not offer arbitrary starter genres or promise that a guessing game or other custom starter will be created. A typed build request and Workspace folder selection are both needed, in either order. Actual current state: ${JSON.stringify({folderSelected: Boolean(runnerState.selectedStarterDirectory), buildStatus: runnerState.starterBuild ?? 'not requested'})}. Never claim a folder was selected or a build started based only on the user's words. Do not claim to be building unless the actual buildStatus is building. If a folder is already selected, do not ask them to select it again. If the build has not been requested, invite them to type “Let’s build a game”. Do not create or modify files during this introduction; the onboarding controller handles the starter. Do not repeat a list of interface controls; explain a control only when relevant to the question. Introduce learning modules after they finish collaborating on the game.`
+        ? `The user is in their first Coco conversation. Answer their question briefly and naturally. This walkthrough creates a fixed running-game starter, and ends as soon as the game passes validation. Playing and editing are optional. Do not offer arbitrary starter genres or promise that a guessing game or other custom starter will be created. A typed build request and Workspace folder selection are both needed, in either order. Actual current state: ${JSON.stringify({folderSelected: Boolean(runnerState.selectedStarterDirectory), buildStatus: runnerState.starterBuild ?? 'not requested'})}. Never claim a folder was selected or a build started based only on the user's words. Do not claim to be building unless the actual buildStatus is building. If a folder is already selected, do not ask them to select it again. If the build has not been requested, invite them to type “Let’s build a game”. Do not create or modify files during this introduction; the onboarding controller handles the starter. Do not repeat a list of interface controls; explain a control only when relevant to the question. Do not require a tour, quiz, or Agent 101.`
         : null;
       const userText = conversationContext
         ? `${conversationContext}\n\nUser: ${trimmed}`
@@ -1596,6 +1604,9 @@ function SessionChatContent() {
       if (typeof offData === 'function') offData();
     };
   }, [openSidePanel]);
+  const tutorialDone = runnerState?.sessionId === viewedConversationId &&
+    runnerState?.starterBuild === 'ready' && runnerState.tour === 'finished' &&
+    runnerState.firstSessionEnded === true;
   const runnerGameReady = Boolean(runnerState && runnerState.sessionId === viewedConversationId &&
     (runnerState.starterBuild === 'ready' ||
       (runnerState.tour !== 'meet' && runnerState.tour !== 'finished' && runnerState.tour !== 'skipped')));
@@ -1609,6 +1620,10 @@ function SessionChatContent() {
   const visibleSidePanel = sidePanel?.kind === 'game' && runnerState?.sessionId !== viewedConversationId ? null : sidePanel;
 
   const closeConversationTab = async (sessionId: string) => {
+    if (runnerState?.sessionId === sessionId && runnerState.tour === 'meet') {
+      setUnderstandingError('Finish your first game before closing this chat.');
+      return;
+    }
     if (switchingConversationRef.current || startingNewSession || checkingUnderstanding || voiceState !== 'idle') return;
     const index = openTabs.findIndex(tab => tab.sessionId === sessionId);
     if (index < 0) return;
@@ -1961,6 +1976,7 @@ function SessionChatContent() {
             <div className="workspace-training" hidden={showSettings}>
               <TrainingView
                 onOpenConnections={() => setShowSettings('connections')}
+                firstGamePending={runnerState?.tour === 'meet'}
                 guideLearningStep={guideLearningStep}
                 guideHighlight={guideHighlight}
                 visible={activePage === 'tasks' && !showSettings}
@@ -2010,6 +2026,7 @@ function SessionChatContent() {
                     ) : null,
                   health: (
                     <HealthSettings
+                      supportPause={supportPause}
                       {...{
                         cocoSleeping,
                         systemPermissionHealth,
@@ -2255,7 +2272,12 @@ function SessionChatContent() {
                     ) : (
                       <ChatTranscript
                         hideStarters={runnerState?.sessionId === sessionIdRef.current}
-                        afterMessage={message => runnerState?.sessionId === viewedConversationId && message.id === onboardingId('game') && runnerState?.tour !== 'meet'
+                        afterMessage={message => runnerState?.sessionId === viewedConversationId && message.id === onboardingId('build')
+                          ? <details className="first-game-tips">
+                              <summary>Optional · Working with an agent</summary>
+                              {runnerFourDPages.map(page => <p key={page.title}><strong>{page.title}</strong> {page.text}</p>)}
+                            </details>
+                          : runnerState?.sessionId === viewedConversationId && message.id === onboardingId('game') && runnerState?.tour !== 'meet'
                           ? <button type="button" className="side-panel-game-note" onClick={() => openSidePanel({ kind: 'game' })}>
                               {sidePanel?.kind === 'game' ? 'Your game is open on the right' : 'Open your game'} <span aria-hidden="true">▸</span>
                             </button> : null}
@@ -2294,7 +2316,12 @@ function SessionChatContent() {
                         />
                       </ChatTranscript>
                     )}
-                    <ChatComposer
+                    {tutorialDone ? (
+                      <div className="first-game-finished">
+                        <span>First session complete</span>
+                        <button type="button" disabled={startingNewSession} onClick={() => void handleNewSession()}>Start a new chat</button>
+                      </div>
+                    ) : <ChatComposer
                       dropZone={chatPanelEl}
                       modelPicker={
                         <TutorModelPicker
@@ -2366,7 +2393,7 @@ function SessionChatContent() {
                         voiceError,
                       }}
                       sending={sending || peer.busy || peer.loading}
-                    />
+                    />}
                   </>
                 )}
               </>

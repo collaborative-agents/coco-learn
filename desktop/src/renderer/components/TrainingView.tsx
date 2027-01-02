@@ -1,3 +1,4 @@
+import ProductTour from './getting-started/ProductTour';
 import RetryIcon from './training/RetryIcon';
 import type { RunnerGuide } from '../../shared/runner-tutorial';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -35,12 +36,14 @@ export default function TrainingView({
   onOpenConnections,
   guideHighlight,
   guideLearningStep,
+  firstGamePending = false,
 }: {
   visible?: boolean;
   refreshKey?: number;
   onOpenConnections?: () => void;
   guideHighlight?: RunnerGuide['highlight'];
   guideLearningStep?: RunnerGuide['learningStep'];
+  firstGamePending?: boolean;
 }) {
   const [workshop, setWorkshop] = useState<WorkshopState>({ enrolled: false, completed: [] });
   const [code, setCode] = useState('');
@@ -274,15 +277,21 @@ export default function TrainingView({
           questOpen
         }
       >
-        {(joined || guideLearningStep === 'tool' || guideLearningStep === 'new') && <>
-        <GettingStarted />
-        <div id="onboarding-agent101">
-        <AgenticQuest
-          adminMode={adminMode}
-          onOpen={openChapter}
-        />
-        </div>
-        </>}
+        {firstGamePending ? (
+          <section className="product-tour product-tour-row" aria-label="First session">
+            <strong>Finish your first game to start optional lessons.</strong>
+            <button type="button" onClick={() => void api('runner-start').catch(() =>
+              setError('Could not reopen your first game. Try again from Chat.'))}>Return to game</button>
+          </section>
+        ) : (
+          <>
+            {visible && <ProductTour />}
+            <GettingStarted />
+            <div id="onboarding-agent101">
+              <AgenticQuest adminMode={adminMode} onOpen={openChapter} />
+            </div>
+          </>
+        )}
         <section
           className="training-main-challenge"
           id="onboarding-training"

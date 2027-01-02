@@ -13,14 +13,14 @@ import type { RunnerTutorialState } from '../../../shared/runner-tutorial';
 
 export const onboardingMessages = {
   hello:
-    'Let’s build your first game! Type “Let’s build a game” to start. Ask questions anytime.',
+    'Your first session ends when your game is ready. Type “Let’s build a game” to start. Ask questions anytime.',
   folderReady: 'Your workspace is ready. Type “Let’s build a game” to start.',
   selectedWorkspace: 'I’ll build in your selected workspace. Use Access to manage my file and command permissions.',
   workspace:
     'Click Workspace to choose a folder. I’ll create a new game folder inside it.',
   build:
     'I’m building your game.',
-  game: 'Onboarding complete! Your game is ready in your workspace as coco-game.html. You can play it now or ask me to change it.',
+  game: 'Your game is ready! Open coco-game.html in your workspace or play it here. Your first session is complete. The product tour and Agent 101 are optional in Training.',
   review:
     'Try your updated game. Does it match your idea?',
   done: 'You’re ready to explore Coco on your own. Ask me for help anytime.',

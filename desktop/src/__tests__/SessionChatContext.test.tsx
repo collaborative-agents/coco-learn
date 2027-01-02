@@ -67,7 +67,7 @@ describe('deferred suggestion context', () => {
     const listeners = new Map<string, Set<(value: unknown) => void>>();
     const emit = (channel: string, value: unknown) =>
       listeners.get(channel)?.forEach(listener => listener(value));
-    let state = { sessionId: 'game', version: 'v1', tour: 'meet', phase: 'play', starterBuild: 'building', introAcknowledged: true, hasChanges: false, canUndo: false, error: null };
+    let state = { firstSessionEnded: false, sessionId: 'game', version: 'v1', tour: 'meet', phase: 'play', starterBuild: 'building', introAcknowledged: true, hasChanges: false, canUndo: false, error: null };
     const invoke = jest.fn(async (channel: string) => {
       if (channel === 'runner-state') return state;
       if (channel === 'runner-preview') return { state, html: '<html><body>My game</body></html>' };
@@ -82,10 +82,12 @@ describe('deferred suggestion context', () => {
     render(<SessionChatView />);
     await act(async () => emit('session-init', { sessionId: 'game', problemStatement: 'My game' }));
     expect(screen.queryByTitle('Your playable game')).toBeNull();
-    state = { ...state, tour: 'finished', starterBuild: 'ready' };
+    state = { ...state, tour: 'finished', starterBuild: 'ready', firstSessionEnded: true };
     await act(async () => emit('runner-state-changed', state));
     expect(await screen.findByTitle('Your playable game')).toBeVisible();
-    expect(await screen.findByText(/Onboarding complete!/)).toBeVisible();
+    expect(await screen.findByText(/Your first session is complete/)).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Start a new chat' })).toBeEnabled();
+    expect(screen.queryByRole('textbox', { name: 'Message Coco' })).toBeNull();
     expect(screen.getByRole('button', { name: /Your game is open/ })).toBeEnabled();
     state = { ...state, tour: 'finished', phase: 'review', hasChanges: true };
     await act(async () => emit('runner-state-changed', state));
@@ -93,7 +95,7 @@ describe('deferred suggestion context', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(screen.queryByText(/Welcome to Coco/)).not.toBeInTheDocument();
   });
-  it('starts on Training, then keeps side quests and new chats in separate tabs with their own drafts', async () => {
+  it('opens Chat by default, supports explicit Training navigation and keeps side quests and new chats in separate tabs with their own drafts', async () => {
     const listeners = new Map<string, (value: any) => void>();
     const saved = new Map<string, any>();
     const invoke = jest.fn(async (channel: string, payload?: any) => {
@@ -108,8 +110,8 @@ describe('deferred suggestion context', () => {
     });
     (window as any).electron = { ipcRenderer: { invoke, sendMessage: jest.fn(), on: (channel: string, fn: any) => { listeners.set(channel, fn); return () => {}; } } };
     render(<SessionChatView />);
-    expect(screen.getByText('Training task content')).toBeVisible();
-    expect(screen.getByRole('button', { name: 'Training tasks' })).toHaveAttribute('aria-current', 'page');
+    expect(screen.getByText('Training task content')).not.toBeVisible();
+    expect(screen.getByRole('button', { name: 'Chat' })).toHaveAttribute('aria-current', 'page');
     await act(async () => listeners.get('session-init')?.({ sessionId: 'initial', problemStatement: 'General help session', initialPage: 'tasks' }));
     expect(screen.getByText('Training task content')).toBeVisible();
     await act(async () => listeners.get('session-init')?.({ sessionId: 'quest', problemStatement: 'Chapter 1 · Tool · With tools' }));

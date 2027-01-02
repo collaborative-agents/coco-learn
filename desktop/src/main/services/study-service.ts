@@ -282,14 +282,18 @@ export function registerStudyIpc(
       data: (await fs.readFile(file)).toString('base64'),
     });
   });
+  let assessmentGeneration = 0;
   const activeAssessments = new Set<string>();
+  const refreshExecution = new Map<string, () => Promise<unknown>>();
   (['pre-assessment', 'post-assessment'] as const).forEach((assessment) => {
     let selectedOutcomePath: string | null = null;
     const recorder =
       assessment === 'post-assessment'
         ? activityRecorder
         : createPostAssessmentActivityRecorder(assessment);
+    let revision = 0;
     const setActive = (active: boolean) => {
+      revision += 1;
       if (active) activeAssessments.add(assessment);
       else activeAssessments.delete(assessment);
       onPostAssessmentActiveChange(activeAssessments.size > 0);
@@ -331,20 +335,23 @@ export function registerStudyIpc(
         60000,
       );
     });
+    const loadExecution = async () => {
+      const generation = assessmentGeneration;
+      const version = revision;
+      const state = (await request(`/${assessment}`)) as {
+        complete?: unknown;
+        execution_started_at?: unknown;
+        sections?: { execution?: unknown };
+      };
+      if (generation === assessmentGeneration && version === revision) {
+        setActive(Boolean(state.execution_started_at && !state.sections?.execution && !state.complete));
+      }
+      return state;
+    };
+    refreshExecution.set(assessment, loadExecution);
     ipc.handle(
-      assessment === 'pre-assessment'
-        ? 'pre-assessment-execution-state'
-        : `${assessment}-state`,
-      async () => {
-        const state = (await request(`/${assessment}`)) as {
-          unlocked?: unknown;
-          complete?: unknown;
-          execution_started_at?: unknown;
-          sections?: { execution?: unknown };
-        };
-        setActive(state.unlocked === true && state.complete !== true);
-        return state;
-      },
+      assessment === 'pre-assessment' ? 'pre-assessment-execution-state' : 'post-assessment-state',
+      loadExecution,
     );
     ipc.handle(
       `${assessment}-submit-self-efficacy`,
@@ -359,6 +366,7 @@ export function registerStudyIpc(
         request(`/${assessment}/ai-literacy`, 'POST', { responses: answers }),
     );
     ipc.handle(`${assessment}-start-execution`, async () => {
+      const generation = assessmentGeneration;
       const result = (await request(
         `/${assessment}/execution/start`,
         'POST',
@@ -366,6 +374,7 @@ export function registerStudyIpc(
       if (typeof result.execution_started_at !== 'string')
         throw new Error('The study server did not return the task start time.');
       selectedOutcomePath = null;
+      if (generation !== assessmentGeneration) throw Error('Account changed.');
       setActive(true);
       await recorder.begin(result.execution_started_at);
       return result;
@@ -374,6 +383,7 @@ export function registerStudyIpc(
       recorder.restore(typeof startedAt === 'string' ? startedAt : null),
     );
     ipc.handle(`${assessment}-recorder-start`, async () => {
+      const generation = assessmentGeneration;
       const state = (await request(`/${assessment}`)) as {
         execution_started_at?: unknown;
         sections?: { execution?: unknown };
@@ -382,6 +392,8 @@ export function registerStudyIpc(
         throw new Error('The execution task has already been submitted.');
       if (typeof state.execution_started_at !== 'string')
         throw new Error('Start the execution task first.');
+      if (generation !== assessmentGeneration) throw Error('Account changed.');
+      setActive(true);
       return recorder.begin(state.execution_started_at);
     });
     ipc.handle(`${assessment}-recorder-pause`, () => recorder.pause());
@@ -471,12 +483,15 @@ export function registerStudyIpc(
           log.info(
             `[${assessment}] Omitting oversized activity recording; submitting answer sheet and questionnaire.`,
           );
+        const generation = assessmentGeneration;
         const result = await request(
           `/${assessment}/execution`,
           'POST',
           body,
           300000,
         );
+        if (generation !== assessmentGeneration) throw Error('Account changed.');
+        setActive(false);
         selectedOutcomePath = null;
         try {
           await recorder.completeAndDelete();
@@ -511,4 +526,20 @@ export function registerStudyIpc(
       },
     );
   });
+  return {
+    reset() {
+      assessmentGeneration += 1;
+      activeAssessments.clear();
+      onPostAssessmentActiveChange(false);
+    },
+    async restore(policy: StudyState) {
+      // Only restore potentially active executions. A pending questionnaire
+      // or an unlocked assessment alone must not block proactive help.
+      const checks = [];
+      if (!policy.pre_assessments_complete) checks.push(refreshExecution.get('pre-assessment')!());
+      if (policy.post_assessment_unlocked && !policy.post_assessment_complete)
+        checks.push(refreshExecution.get('post-assessment')!());
+      await Promise.allSettled(checks);
+    },
+  };
 }

@@ -29,7 +29,7 @@ function fixture(
 ) {
   const requestJson = jest.fn().mockResolvedValue(response);
   const handlers = new Map<string, (...args: any[]) => any>();
-  registerStudyIpc(
+  const assessments = registerStudyIpc(
     {
       handle: (name, handler) => {
         handlers.set(name, handler);
@@ -40,6 +40,7 @@ function fixture(
     onPostAssessmentActiveChange,
   );
   return {
+    assessments,
     requestJson,
     invoke: (name: string, ...args: unknown[]) =>
       handlers.get(name)!(null, ...args),
@@ -693,4 +694,28 @@ it('uses the selected attempt for grades and downloads and rejects invalid IDs',
   expect(() => invoke('study-grade', 'day-2', '../other')).toThrow(
     'Invalid submission attempt',
   );
+});
+
+it.each(['post-assessment-state', 'pre-assessment-execution-state'])(
+  'does not treat an unlocked, unstarted assessment as a protected execution (%s)', async channel => {
+    const onChange = jest.fn();
+    const { invoke } = fixture({ unlocked: true, complete: false, sections: {} }, undefined, onChange);
+    await invoke(channel);
+    expect(onChange).toHaveBeenCalledWith(false);
+  },
+);
+
+it('restores execution suppression on login and ignores stale account responses', async () => {
+  const onChange = jest.fn();
+  const { assessments, requestJson } = fixture({
+    execution_started_at: '2026-10-07T12:00:00Z', sections: { execution: null },
+  }, undefined, onChange);
+  const policy = { pre_assessments_complete: false, post_assessment_unlocked: false } as import('../../shared/study').StudyState;
+  await assessments.restore(policy);
+  expect(onChange).toHaveBeenLastCalledWith(true);
+  expect(requestJson).toHaveBeenCalledTimes(1);
+  const loading = assessments.restore(policy);
+  assessments.reset();
+  await loading;
+  expect(onChange).toHaveBeenLastCalledWith(false);
 });

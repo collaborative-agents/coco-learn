@@ -290,7 +290,7 @@ it('synchronizes native resizing and external training navigation', async () => 
 
 it('switches from training to chat when opening a saved conversation', async () => {
   invoke.mockImplementation(async (channel) =>
-    channel === 'get-chat-conversations'
+    channel === 'resume-chat-conversation' ? { success: true } : channel === 'get-chat-conversations'
       ? [
           {
             sessionId: 'saved',
@@ -306,7 +306,7 @@ it('switches from training to chat when opening a saved conversation', async () 
   fireEvent.mouseEnter(screen.getByRole('button', { name: 'Chat' }));
   expect(screen.getByText('Training task content')).toBeVisible();
   fireEvent.click(await screen.findByText('Earlier chat'));
-  expect(screen.getByText('Your saved answer')).toBeVisible();
+  expect(await screen.findByText('Your saved answer')).toBeVisible();
   expect(screen.getByText('Training task content')).not.toBeVisible();
 });
 

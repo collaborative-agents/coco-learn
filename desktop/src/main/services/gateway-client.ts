@@ -46,7 +46,7 @@ export interface GatewaySessionRegistration {
    * 422 and would lose the session). The Gateway ignores unknown fields until
    * it stores this one.
    */
-  sessionKind?: 'agent101_chapter';
+  sessionKind?: 'agent101_chapter' | 'first_game';
 }
 
 interface CocoGatewayClientOptions {

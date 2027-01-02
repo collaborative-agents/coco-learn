@@ -1366,7 +1366,9 @@ it('opens the design workshop with a code and shows a day that needs no upload',
   });
   render(<TrainingView />);
   expect(screen.queryByRole('region', { name: 'Learning progress' })).toBeNull();
-  expect(screen.queryByRole('heading', { name: 'Side Quest: Agent 101' })).toBeNull();
+  // Optional lessons do not require enrollment in a hosted workshop.
+  expect(screen.getByRole('heading', { name: 'Side Quest: Agent 101' })).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Start tour' })).toBeEnabled();
   fireEvent.change(screen.getByLabelText(/Code from your facilitator/), { target: { value: 'design' } });
   fireEvent.click(screen.getByRole('button', { name: 'Join' }));
   const enterStudentMode = await screen.findByRole('button', { name: 'Student mode' });
@@ -1467,4 +1469,13 @@ it('allows an admin to replay without first joining a workshop', async () => {
   render(<TrainingView />);
   expect(await screen.findByRole('button', {name: 'Replay onboarding and clear caches'})).toBeVisible();
   expect(invoke).not.toHaveBeenCalledWith('study-me');
+});
+
+it('returns to the required game before opening an optional lesson', async () => {
+  render(<TrainingView firstGamePending />);
+  await screen.findByRole('button', {name:/Day 1 Practice task/});
+  expect(screen.queryByRole('button', { name: 'Start tour' })).toBeNull();
+  expect(screen.queryByRole('heading', { name: 'Side Quest: Agent 101' })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Return to game' }));
+  expect(invoke).toHaveBeenCalledWith('runner-start');
 });

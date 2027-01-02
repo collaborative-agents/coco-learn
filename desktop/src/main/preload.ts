@@ -11,6 +11,8 @@ export type Channels =
   | 'retry-services'
   | 'runner-retry-request'
   | 'runner-start'
+  | 'product-tour-progress'
+  | 'notification-presented'
   | 'runner-state'
   | 'runner-state-changed'
   | 'runner-preview'

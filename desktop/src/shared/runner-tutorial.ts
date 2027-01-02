@@ -61,6 +61,7 @@ export const runnerFourDPages = [
   },
 ];
 export interface RunnerTutorialState {
+  firstSessionEnded?: boolean;
   understandingCompleted?: boolean;
   selectedStarterDirectory?: string;
   workspaceDirectory?: string;

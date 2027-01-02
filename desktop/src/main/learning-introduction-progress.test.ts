@@ -1,7 +1,7 @@
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
-import { reminderStep, readLearningProgress, saveLearningProgress, type LearningProgress } from './learning-introduction-progress';
+import { productTourProgress, reminderStep, readLearningProgress, saveLearningProgress, type LearningProgress } from './learning-introduction-progress';
 
 let root: string;
 beforeEach(() => { root = fs.mkdtempSync(path.join(os.tmpdir(), 'coco-tour-')); });
@@ -59,4 +59,14 @@ it('offers the next unfinished step and stays quiet while building or after comp
   expect(reminderStep('game', { starterBuild: 'ready', tour: 'active' })).toBeNull();
   expect(reminderStep(null, { tour: 'finished' })).toBeNull();
   expect(reminderStep('complete', null)).toBeNull();
+});
+
+it('keeps optional tour progress separate across users and first game completion', () => {
+  productTourProgress(root, 'alice', 1);
+  saveLearningProgress(root, 'alice', 'complete');
+  expect(productTourProgress(root, 'alice')).toBe(1);
+  expect(productTourProgress(root, 'bob')).toBe(0);
+  productTourProgress(root, 'bob', 3);
+  expect(readLearningProgress(root, 'bob')).toBeNull();
+  expect(() => productTourProgress(root, 'bob', 9)).toThrow();
 });

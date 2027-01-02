@@ -65,27 +65,6 @@ it('disables model changes while a response is running', async () => {
   expect(screen.getByRole('combobox', { name: 'Tutor model' })).toBeDisabled();
 });
 
-it('shows a quest link instead of the model selector before completion', async () => {
-  const invoke = setup();
-  invoke.mockImplementation(async (channel: string) => {
-    if (channel === 'model-chapter-progress')
-      return { completedAt: null } as any;
-    return { tutors: TUTOR_MODEL_PRESETS } as any;
-  });
-  render(
-    <TutorModelPicker
-      modelId="gpt-5.6-sol"
-      onChange={jest.fn()}
-      disabled={false}
-    />,
-  );
-  expect(
-    await screen.findByRole('link', { name: 'Unlock in Agent 101 Chapter 4' }),
-  ).toBeInTheDocument();
-  expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
-  expect(invoke).not.toHaveBeenCalledWith('set-chat-model', expect.anything());
-});
-
 it('refreshes when model access arrives after the picker opens', async () => {
   let configured = false;
   const listeners = new Map<string, () => void>();

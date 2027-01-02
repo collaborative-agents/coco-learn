@@ -100,7 +100,7 @@ it('keeps tool details locked until the chapter unlock is saved', () => {
   fireEvent.click(container.querySelector('summary')!);
   expect(locked).not.toHaveAttribute('open');
   expect(screen.getByRole('status')).toHaveTextContent(
-    'Complete Chapter 1 · Tool in Training',
+    'Complete Agent 101 Chapter 1 · Tool to unlock tool details.',
   );
   expect(screen.queryByText(/practice result/)).not.toBeInTheDocument();
   expect(container.querySelector('pre')).toBeNull();
@@ -111,6 +111,7 @@ it('keeps tool details locked until the chapter unlock is saved', () => {
   );
   fireEvent.click(container.querySelector('summary')!);
   expect(container.querySelector('details')).toHaveAttribute('open');
-  expect(container.querySelector('pre')).toHaveTextContent('practice result');
-  expect(screen.queryByText(/Complete Chapter 1/)).not.toBeInTheDocument();
+  expect(screen.getByText('cat notes.txt', { selector: 'pre' })).toBeVisible();
+  expect(screen.getByText('practice result', { selector: 'pre' })).toBeVisible();
+  expect(screen.queryByRole('status')).not.toBeInTheDocument();
 });
